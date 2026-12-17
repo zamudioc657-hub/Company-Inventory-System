@@ -68,9 +68,9 @@ Member MemberService::createWalkin(const Json& body) {
     return get(members_.insert(m, util::nowTimestamp()));
 }
 
-Member MemberService::create(const Json& body) {
+Member MemberService::create(long long actorId, const Json& body) {
     Member m = readFields(body, Member());
-    return get(members_.insert(m, util::nowTimestamp()));
+    return get(members_.registerMember(m, actorId, util::nowTimestamp()));
 }
 
 Member MemberService::update(long long id, const Json& body) {
@@ -88,7 +88,7 @@ Member MemberService::changeType(long long id, const std::string& kind, long lon
     const std::string now = util::nowTimestamp();
     if (kind == "member") {
         if (m.customerType == "member") throw conflict("This customer is already a member.");
-        members_.setType(id, "member", m.memberNo, false, now);
+        members_.activateMembership(m, actorId, now);
     } else if (kind == "regular") {
         if (m.customerType == "walkin" && m.regular()) throw conflict("This customer is already a regular customer.");
         if (m.customerType == "member") {

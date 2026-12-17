@@ -190,7 +190,7 @@ static void testPrivateImages() {
     other.body = owner.body;
     CHECK_THROWS(ctx.imageBody(other, "members"), 403);
     CHECK_THROWS(ctx.imageBody(owner, "suppliers"), 403);
-    auto m = ctx.memberService.create(ctx.imageBody(owner, "members"));
+    auto m = ctx.memberService.create(admin, ctx.imageBody(owner, "members"));
     ctx.previews.clear();  // existing file after a restart
     CHECK(ctx.imageBody(owner, "members", m.id).at("photo").str() == path);
     CHECK_THROWS(ctx.imageBody(owner, "members"), 403);
@@ -564,12 +564,12 @@ static void testSales(Fixture& f) {
         // a regular customer becomes a member only with an admin's or super admin's credentials
         {
             Member w2 = wsvc.createWalkin(Json::parse(R"({"full_name":"Promote Me","phone":"0917 333 4444","id_type":"Passport","id_number":"P-77"})"));
-            CHECK_THROWS(wsvc.changeType(w2.id, "walkin"), 409);   // already a new walk-in
-            CHECK_THROWS(wsvc.changeType(w2.id, "nonsense"), 400);
-            Member asRegular = wsvc.changeType(w2.id, "regular");  // promised to keep coming
+            CHECK_THROWS(wsvc.changeType(w2.id, "walkin", admin.id), 409);   // already a new walk-in
+            CHECK_THROWS(wsvc.changeType(w2.id, "nonsense", admin.id), 400);
+            Member asRegular = wsvc.changeType(w2.id, "regular", admin.id);  // promised to keep coming
             CHECK(asRegular.regular() && asRegular.customerType == "walkin" && asRegular.memberNo == w2.memberNo);
-            CHECK_THROWS(wsvc.changeType(w2.id, "regular"), 409);
-            CHECK_THROWS(wsvc.changeType(w2.id, "walkin"), 409);   // a regular customer never goes back to walk-in
+            CHECK_THROWS(wsvc.changeType(w2.id, "regular", admin.id), 409);
+            CHECK_THROWS(wsvc.changeType(w2.id, "walkin", admin.id), 409);   // a regular customer never goes back to walk-in
             Member direct = wsvc.createWalkin(Json::parse(R"({"full_name":"Promised Regular","phone":"0917 555 6666","id_type":"Passport","id_number":"P-78","regular":true})"));
             CHECK(direct.regular() && direct.customerType == "walkin");
             CheckoutRequest visit;
@@ -583,11 +583,11 @@ static void testSales(Fixture& f) {
             CHECK_THROWS(f.auth->approver("nobody", "x"), 400);
             CHECK_THROWS(f.auth->approver("", ""), 400);
             CHECK(f.auth->approver("admin", "Admin@123").roleCode == "admin");
-            CHECK_THROWS(wsvc.changeType(w2.id, "walkin"), 409);  // two transactions: stays regular
-            Member promoted = wsvc.changeType(w2.id, "member");
+            CHECK_THROWS(wsvc.changeType(w2.id, "walkin", admin.id), 409);  // two transactions: stays regular
+            Member promoted = wsvc.changeType(w2.id, "member", admin.id);
             CHECK(promoted.id == w2.id && promoted.customerType == "member" && promoted.memberNo == w2.memberNo);
             CHECK(wsvc.list("Promote Me", "").size() == 1 && wsvc.walkins("Promote Me", "", "all").empty());
-            CHECK_THROWS(wsvc.changeType(w2.id, "member"), 409);  // already a member
+            CHECK_THROWS(wsvc.changeType(w2.id, "member", admin.id), 409);  // already a member
             CHECK(f.salesService->checkout(staff, visit).id > 0);  // history and selling still work for the same record
             // membership ended: needs a reason (3 to 200 characters); same record, same number; the reason is kept
             CHECK_THROWS(wsvc.changeType(w2.id, "regular", admin.id, ""), 400);
@@ -601,7 +601,9 @@ static void testSales(Fixture& f) {
                                   "AND to_type = 'regular' AND reason = 'Membership expired' AND changed_by = ?",
                                   {w2.id, admin.id}) == 1);
             CHECK_THROWS(wsvc.changeType(w2.id, "regular", admin.id, "Again"), 409);  // already regular, nothing logged
-            CHECK(f.db->scalarInt("SELECT COUNT(*) AS v FROM customer_type_log WHERE member_id = ?", {w2.id}) == 1);
+            CHECK(f.db->scalarInt("SELECT COUNT(*) AS v FROM customer_type_log WHERE member_id = ?", {w2.id}) == 2);
+            auto events = wrepo.membershipHistory(w2.id);
+            CHECK(events.size() == 2 && events.front().event == "activated" && events.back().event == "terminated");
             f.salesService->voidSale(admin, a.id, "Test cleanup");
             f.salesService->voidSale(admin, b.id, "Test cleanup");
         }
@@ -967,28 +969,47 @@ static void testMembers(Fixture& f) {
         Json noId = Json::parse(R"({"full_name":"No Id","phone":"0917 000 0000"})");
         Json badId = Json::parse(R"({"full_name":"Bad Id","phone":"0917 000 0000","id_type":"Library card","id_number":"1"})");
         Json noNumber = Json::parse(R"({"full_name":"No Number","phone":"0917 000 0000","id_type":"Passport"})");
-        CHECK_THROWS(svc.create(noPhone), 400);
-        CHECK_THROWS(svc.create(noId), 400);
-        CHECK_THROWS(svc.create(badId), 400);
-        CHECK_THROWS(svc.create(noNumber), 400);
+        CHECK_THROWS(svc.create(admin.id, noPhone), 400);
+        CHECK_THROWS(svc.create(admin.id, noId), 400);
+        CHECK_THROWS(svc.create(admin.id, badId), 400);
+        CHECK_THROWS(svc.create(admin.id, noNumber), 400);
     }
 
-    Member a = svc.create(json({{"full_name", "Test Member One"}, {"phone", "+1 (915) 555-0100"}, {"email", "one@example.test"}}));
+    Member a = svc.create(admin.id, json({{"full_name", "Test Member One"}, {"phone", "+1 (915) 555-0100"}, {"email", "one@example.test"}}));
     CHECK(a.memberNo == "CUS-00001" && a.status == "active");
-    Member b = svc.create(json({{"full_name", "Test Member Two"}}));
+    auto history = repo.membershipHistory(a.id);
+    CHECK(history.size() == 1 && history.front().event == "activated" &&
+          history.front().actorId == admin.id && history.front().changedAt == a.createdAt);
+    CHECK_THROWS(svc.changeType(a.id, "member", admin.id), 409);
+    CHECK(repo.membershipHistory(a.id).size() == 1);
+    svc.changeType(a.id, "regular", admin.id, "Fictional reason");
+    svc.changeType(a.id, "member", admin.id);
+    history = repo.membershipHistory(a.id);
+    CHECK(history.size() == 3 && history[1].event == "terminated" && history[1].reason == "Fictional reason" &&
+          history[2].event == "reactivated" && history[2].actorId == admin.id);
+    // Simulate an unavailable event log. Neither the profile nor its type may change on failure.
+    f.db->execute("CREATE TRIGGER reject_event BEFORE INSERT ON customer_type_log BEGIN SELECT RAISE(ABORT,'test'); END");
+    bool rejected = false;
+    try { svc.changeType(a.id, "regular", admin.id, "Test failure"); } catch (const DbError&) { rejected = true; }
+    CHECK(rejected && svc.get(a.id).customerType == "member");
+    rejected = false;
+    try { svc.create(admin.id, json({{"full_name", "Rollback Example"}})); } catch (const DbError&) { rejected = true; }
+    CHECK(rejected && f.db->scalarInt("SELECT COUNT(*) AS v FROM members WHERE full_name = 'Rollback Example'") == 0);
+    f.db->execute("DROP TRIGGER reject_event");
+    Member b = svc.create(admin.id, json({{"full_name", "Test Member Two"}}));
     CHECK(b.memberNo == "CUS-00002");
-    CHECK_THROWS(svc.create(json({{"full_name", ""}})), 400);
-    CHECK_THROWS(svc.create(json({{"full_name", "X"}, {"email", "not-an-email"}})), 400);
-    CHECK_THROWS(svc.create(json({{"full_name", "X"}, {"phone", "call me"}})), 400);
-    CHECK_THROWS(svc.create(json({{"full_name", "X"}, {"status", "banned"}})), 400);
-    CHECK_THROWS(svc.create(json({{"full_name", "X"}, {"photo", "../secret.png"}})), 400);
-    CHECK_THROWS(svc.create(json({{"full_name", "X"}, {"photo", "http://evil.test/a.png"}})), 400);
+    CHECK_THROWS(svc.create(admin.id, json({{"full_name", ""}})), 400);
+    CHECK_THROWS(svc.create(admin.id, json({{"full_name", "X"}, {"email", "not-an-email"}})), 400);
+    CHECK_THROWS(svc.create(admin.id, json({{"full_name", "X"}, {"phone", "call me"}})), 400);
+    CHECK_THROWS(svc.create(admin.id, json({{"full_name", "X"}, {"status", "banned"}})), 400);
+    CHECK_THROWS(svc.create(admin.id, json({{"full_name", "X"}, {"photo", "../secret.png"}})), 400);
+    CHECK_THROWS(svc.create(admin.id, json({{"full_name", "X"}, {"photo", "http://evil.test/a.png"}})), 400);
     CHECK_THROWS(svc.get(999999), 404);
 
     // a number typed in by the client is ignored: the system assigns it
-    Member c = svc.create(json({{"full_name", "Test Member Three"}, {"member_no", "TYPED-1"}}));
+    Member c = svc.create(admin.id, json({{"full_name", "Test Member Three"}, {"member_no", "TYPED-1"}}));
     CHECK(c.memberNo == "CUS-00003");
-    CHECK(svc.create(json({{"full_name", "Test Member Four"}})).memberNo == "CUS-00004");
+    CHECK(svc.create(admin.id, json({{"full_name", "Test Member Four"}})).memberNo == "CUS-00004");
 
     // update keeps the photo unless a new one is sent
     Member withPhoto = svc.update(a.id, json({{"full_name", "Test Member One"}, {"photo", "uploads/abc123.png"}}));
@@ -1680,7 +1701,7 @@ static void testRecycleBin(Fixture& f) {
     mem["phone"] = std::string("0917 000 0000");
     mem["id_type"] = std::string("Passport");
     mem["id_number"] = std::string("P-0002");
-    Member m = msvc.create(mem);
+    Member m = msvc.create(admin.id, mem);
     msvc.remove(m.id, admin.id);
     CHECK(bin.list().front().entity == "member" && bin.list().front().detail == m.memberNo);
     bin.restore(bin.list().front().id);

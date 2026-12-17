@@ -7,6 +7,11 @@
 #include "../db/Database.h"
 #include "../models/Models.h"
 
+struct MembershipEvent {
+    std::string event, changedAt, actor, reason;
+    long long actorId;
+};
+
 class MemberRepository {
 public:
     explicit MemberRepository(Database& db) : db_(db) {}
@@ -15,6 +20,9 @@ public:
     std::optional<Member> findById(long long id);
     // Changes what kind of customer this is (member / walkin) with its number; regular only matters for walk-ins.
     void setType(long long id, const std::string& customerType, const std::string& memberNo, bool regular, const std::string& now);
+    std::vector<MembershipEvent> membershipHistory(long long id);
+    long long registerMember(const Member& m, long long actorId, const std::string& now);
+    void activateMembership(const Member& m, long long actorId, const std::string& now);
     // Member -> regular customer, with the reason and the actor recorded in one transaction.
     void endMembership(long long id, const std::string& memberNo, const std::string& reason, long long actorId, const std::string& now);
     void logTypeChange(long long memberId, const std::string& from, const std::string& to, const std::string& reason,

@@ -276,6 +276,12 @@ table.list tbody tr:last-child td { border-bottom: 0; }
 .profile-on { color: var(--ok); font-weight: 600; }
 .profile-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; }
 .profile-hint { padding: 8px 26px 0; }
+.membership-timeline { margin: 0; padding: 0; list-style: none; }
+.membership-timeline li { position: relative; padding: 0 0 16px 22px; overflow-wrap: anywhere; }
+.membership-timeline li:last-child { padding-bottom: 0; }
+.membership-timeline li::before { content: ""; position: absolute; left: 1px; top: .4em; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.membership-timeline li:not(:last-child)::after { content: ""; position: absolute; left: 5px; top: calc(.4em + 9px); bottom: -.4em; border-left: 1px solid; opacity: .25; }
+.membership-timeline + small { display: block; margin-top: 14px; }
 .profile-grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 18px; align-items: start; }
 .profile-grid #p-records > .section-title:first-child { margin-top: 0; }
 .profile-about { margin: 0 0 14px; font-size: 15px; }

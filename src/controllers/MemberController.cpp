@@ -25,6 +25,19 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
                Member member = c.memberService.get(id);
                Json j = toJson(member, user.can("members.manage") || member.customerType == "walkin");
 
+               if (user.can("members.manage")) {
+                   Json events = Json::array();
+                   for (const auto& e : c.memberData.membershipHistory(id)) {
+                       Json item = Json::object();
+                       item["event"] = e.event;
+                       item["changed_at"] = e.changedAt;
+                       item["changed_by"] = e.actorId;
+                       item["actor"] = e.actor;
+                       item["reason"] = e.reason;
+                       events.push(item);
+                   }
+                   j["membership_history"] = events;
+               }
                bool history = user.can("sales.view_all");
                Json txns = Json::array(), used = Json::array();
                if (history) {
@@ -83,8 +96,8 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
            });
 
     addApi(router, ctx, "POST", "/api/members", "members.manage",
-           [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.create(c.imageBody(req, "members")), true), 201);
+           [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
+               res.json(toJson(c.memberService.create(user.id, c.imageBody(req, "members")), true), 201);
            });
 
     addApi(router, ctx, "PUT", "/api/members/:id", "members.manage",

@@ -95,6 +95,25 @@ async function renderList(container, manage, all = false) {
 }
 
 // ---------------------------------------------------------------- profile
+function membershipTimeline(events) {
+  if (!events) return '';
+  const labels = { activated: 'Membership activated', terminated: 'Membership ended', reactivated: 'Membership reactivated' };
+  return html`
+    <h2 class="section-title">Membership history</h2>
+    <div class="card"><div class="card-body">
+      ${!events.length ? html`<span class="muted">No membership events recorded.</span>` : html`
+        <ol class="membership-timeline" aria-label="Membership history, newest first">
+          ${events.slice().reverse().map((e) => html`
+            <li>
+              <strong>${labels[e.event]}</strong>
+              <div class="muted">${dateTime(e.changed_at)} · ${e.actor || 'User #' + e.changed_by}</div>
+              ${e.reason ? html`<div>Reason: ${e.reason}</div>` : ''}
+            </li>`)}
+        </ol>
+        ${events[0].event === 'terminated' ? html`<small class="muted">Earlier membership start dates were not recorded.</small>` : ''}`}
+    </div></div>`;
+}
+
 async function renderProfile(container, id, manage) {
   let m;
   try { m = await get(`/api/members/${id}`); } catch (e) {
@@ -123,7 +142,7 @@ async function renderProfile(container, id, manage) {
       <div class="card"><div class="card-head">About</div><div class="card-body">
         <p class="pre profile-about">${m.notes || 'No notes yet.'}</p>
         <dl class="kv">
-          <dt>${m.customer_type === 'walkin' ? 'Registered' : 'Member since'}</dt><dd>${dateOnly(m.joined_at)}</dd>
+          <dt>Registered</dt><dd>${dateOnly(m.joined_at)}</dd>
           ${m.email !== undefined ? html`<dt>Email address</dt><dd>${m.email || '-'}</dd>` : ''}
           <dt>Contact number</dt><dd>${m.phone ? html`<a href="tel:${m.phone}">${m.phone}</a>` : '-'}</dd>
           ${m.id_type ? html`<dt>ID presented</dt><dd>${m.id_type}<div class="sub muted mono">${m.id_number}</div></dd>` : ''}
@@ -137,6 +156,8 @@ async function renderProfile(container, id, manage) {
           <dt>Account status</dt><dd>${m.status === 'active' ? 'Active' : 'Inactive'}</dd>
           ${m.total_spent !== undefined ? html`<dt>Completed transactions</dt><dd>${num(m.transaction_count)} (${money(m.total_spent)})</dd>` : ''}
         </dl></div></div>
+
+        ${membershipTimeline(m.membership_history)}
 
         ${equipment ? html`<h2 class="section-title">Own equipment</h2>
         <div class="card flush"><div class="card-body table-wrap" id="eq-list">${equipmentTable(equipment)}</div></div>

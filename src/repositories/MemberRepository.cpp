@@ -106,6 +106,41 @@ void MemberRepository::setType(long long id, const std::string& customerType, co
                 {customerType, memberNo, static_cast<long long>(regular), now, id});
 }
 
+long long MemberRepository::registerMember(const Member& m, long long actorId, const std::string& now) {
+    DbTransaction tx(db_);
+    auto id = insert(m, now);
+    logTypeChange(id, "new", "member", "", actorId, now);
+    tx.commit();
+    return id;
+}
+
+void MemberRepository::activateMembership(const Member& m, long long actorId, const std::string& now) {
+    DbTransaction tx(db_);
+    setType(m.id, "member", m.memberNo, false, now);
+    logTypeChange(m.id, m.regular() ? "regular" : "walkin", "member", "", actorId, now);
+    tx.commit();
+}
+
+std::vector<MembershipEvent> MemberRepository::membershipHistory(long long id) {
+    // Older records can start with a termination. Never infer a missing start date.
+    std::vector<MembershipEvent> events;
+    bool previouslyEnded = false;
+    for (const auto& row : db_.query(
+             "SELECT l.from_type, l.to_type, l.changed_at, l.changed_by, l.reason, u.full_name "
+             "FROM customer_type_log l LEFT JOIN users u ON u.id = l.changed_by "
+             "WHERE l.member_id = ? ORDER BY l.id", {id})) {
+        std::string event;
+        if (row.str("to_type") == "member")
+            event = previouslyEnded ? "reactivated" : "activated";
+        else if (row.str("from_type") == "member") {
+            event = "terminated";
+            previouslyEnded = true;
+        } else continue;
+        events.push_back({event, row.str("changed_at"), row.str("full_name"), row.str("reason"), row.i64("changed_by")});
+    }
+    return events;
+}
+
 void MemberRepository::endMembership(long long id, const std::string& memberNo, const std::string& reason,
                                       long long actorId, const std::string& now) {
     DbTransaction tx(db_);
