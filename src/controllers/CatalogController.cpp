@@ -2,7 +2,6 @@
 
 #include "../core/Errors.h"
 #include "../core/Util.h"
-#include "../services/UploadService.h"
 
 void registerCatalogRoutes(Router& router, ApiContext& ctx) {
     // ---- categories ----
@@ -25,20 +24,20 @@ void registerCatalogRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/categories", "categories.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.catalogService.createCategory(requestBody(req))), 201);
+               res.json(toJson(c.catalogService.createCategory(c.imageBody(req, "categories"))), 201);
            });
 
     // Category picture: same checks as product images (shared upload service).
     addApi(router, ctx, "POST", "/api/categories/uploads", "categories.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
                Json j = Json::object();
-               j["path"] = uploads::saveImage(c.config, requestBody(req).at("data").str());
+               j["path"] = c.uploadPreview(req, "categories");
                res.json(j, 201);
            });
 
     addApi(router, ctx, "PUT", "/api/categories/:id", "categories.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.catalogService.updateCategory(idParam(req), requestBody(req))));
+               res.json(toJson(c.catalogService.updateCategory(idParam(req), c.imageBody(req, "categories", idParam(req)))));
            });
 
     addApi(router, ctx, "DELETE", "/api/categories/:id", "categories.manage",
@@ -100,20 +99,20 @@ void registerCatalogRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/suppliers", "suppliers.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.catalogService.createSupplier(requestBody(req))), 201);
+               res.json(toJson(c.catalogService.createSupplier(c.imageBody(req, "suppliers"))), 201);
            });
 
     // Supplier picture: same checks as product images (shared upload service).
     addApi(router, ctx, "POST", "/api/suppliers/uploads", "suppliers.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
                Json j = Json::object();
-               j["path"] = uploads::saveImage(c.config, requestBody(req).at("data").str());
+               j["path"] = c.uploadPreview(req, "suppliers");
                res.json(j, 201);
            });
 
     addApi(router, ctx, "PUT", "/api/suppliers/:id", "suppliers.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.catalogService.updateSupplier(idParam(req), requestBody(req))));
+               res.json(toJson(c.catalogService.updateSupplier(idParam(req), c.imageBody(req, "suppliers", idParam(req)))));
            });
 
     addApi(router, ctx, "DELETE", "/api/suppliers/:id", "suppliers.manage",

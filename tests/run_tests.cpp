@@ -161,6 +161,60 @@ static void testSeedConsistency(Fixture& f) {
 
 static AuthUser login(Fixture& f, const std::string& user, const std::string& pw) { return f.auth->login(user, pw); }
 
+static void testPrivateImages() {
+    namespace fs = std::filesystem;
+    Fixture f;
+    auto admin = f.db->scalarInt("SELECT id AS v FROM users WHERE username = 'admin'");
+    auto staff = f.db->scalarInt("SELECT id AS v FROM users WHERE username = 'staff1'");
+    f.db->execute("DELETE FROM role_permissions WHERE role_id = (SELECT role_id FROM users WHERE id = ?)", {staff});
+    f.config.rootDir = (fs::temp_directory_path() / ("epfr-images-" + util::randomHex(10))).string();
+    ApiContext ctx(f.config, *f.db);
+    HttpRequest owner, other, guest;
+    owner.method = other.method = guest.method = "GET";
+    owner.cookies["epfr_sid"] = ctx.sessions.create(admin);
+    other.cookies["epfr_sid"] = ctx.sessions.create(staff);
+    auto read = [&](HttpRequest req, const std::string& path) {
+        req.path = "/" + path;
+        HttpResponse res;
+        ctx.serveImage(req, res);
+        return res;
+    };
+    owner.body = R"({"data":"R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="})";
+    auto logo = Json::parse(owner.body);
+    auto path = ctx.uploadPreview(owner, "members");
+    CHECK(read(owner, path).status == 200);
+    CHECK(read(guest, path).status == 404 && read(other, path).status == 404);
+    auto form = Json::parse(R"({"full_name":"Fictional Image Test","phone":"0917 000 0000","id_type":"Other","id_number":"TEST-82"})");
+    form["photo"] = path;
+    owner.body = form.dump();
+    other.body = owner.body;
+    CHECK_THROWS(ctx.imageBody(other, "members"), 403);
+    CHECK_THROWS(ctx.imageBody(owner, "suppliers"), 403);
+    auto m = ctx.memberService.create(ctx.imageBody(owner, "members"));
+    ctx.previews.clear();  // existing file after a restart
+    CHECK(ctx.imageBody(owner, "members", m.id).at("photo").str() == path);
+    CHECK_THROWS(ctx.imageBody(owner, "members"), 403);
+    auto result = read(owner, path);
+    CHECK(result.status == 200 && result.contentType == "image/gif" && result.body.substr(0, 6) == "GIF89a");
+    CHECK(result.headers.front().second == "private, no-store");
+    CHECK(read(other, path).status == 404);
+    CHECK(read(guest, path).status == 404);
+    guest.method = "HEAD";
+    CHECK(read(guest, path).status == 404);
+    CHECK(read(owner, "uploads/../config/database.ini").status == 404);
+    CHECK(read(owner, path + ":stream").status == 404);
+    CHECK(read(owner, "uploads/private.pdf").status == 404);
+    ctx.settings.set("company_logo", path, util::nowTimestamp());
+    CHECK(read(guest, path).status == 404);
+    ctx.settingsService.updateLogo(logo);
+    guest.method = "GET";
+    CHECK(read(guest, ctx.settings.get("company_logo", "")).status == 200);
+    ctx.sessions.destroy(sessionToken(owner));
+    CHECK(read(owner, path).status == 404);
+    std::error_code ignored;
+    fs::remove_all(f.config.rootDir, ignored);
+}
+
 static void testAdminApi(Fixture& f, const AuthUser& staff) {
     ApiContext ctx(f.config, *f.db);
     Router router;
@@ -1734,6 +1788,7 @@ int main() {
         testCrypto();
         testJsonAndDates();
         Fixture f;
+        testPrivateImages();
         testSeedConsistency(f);
         testAuthAndRoles(f);
         testInventory(f);

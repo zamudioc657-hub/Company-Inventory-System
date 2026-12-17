@@ -4,7 +4,6 @@
 
 #include "../core/Errors.h"
 #include "../core/Util.h"
-#include "../services/UploadService.h"
 
 namespace {
 
@@ -59,12 +58,12 @@ void registerInventoryRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/products", "inventory.manage",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.inventory.create(user, requestBody(req)), true), 201);
+               res.json(toJson(c.inventory.create(user, c.imageBody(req, "products")), true), 201);
            });
 
     addApi(router, ctx, "PUT", "/api/products/:id", "inventory.manage",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.inventory.update(user, idParam(req), requestBody(req)), true));
+               res.json(toJson(c.inventory.update(user, idParam(req), c.imageBody(req, "products", idParam(req))), true));
            });
 
     addApi(router, ctx, "DELETE", "/api/products/:id", "inventory.manage",
@@ -108,7 +107,7 @@ void registerInventoryRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "POST", "/api/uploads", "inventory.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
                Json j = Json::object();
-               j["path"] = uploads::saveImage(c.config, requestBody(req).at("data").str());
+               j["path"] = c.uploadPreview(req, "products");
                res.json(j, 201);
            });
 }

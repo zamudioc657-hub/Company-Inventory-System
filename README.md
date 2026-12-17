@@ -47,9 +47,20 @@ The Super Admin can read the last 100 authenticated write events at
 GET /api/settings/audit. Login and logout events use sign_in_log.
 
 The login and profile responses show only the database engine. API writes
-require the `X-EPFR: 1` header. Keep the server on loopback. Shared images
-under `/uploads/` are readable without signing in by anyone with the URL.
-Do not use shared images for confidential files. File size and signature
+require the `X-EPFR: 1` header. Keep the server on loopback.
+
+Only the current company logo can be public under `/uploads/`. Existing
+files stay in data/uploads. Never expose that directory through a static
+server or proxy. The application checks current database references and
+permissions on each request. Member photos require members.view and
+walk-in photos require sales.create. Catalog images require the corresponding
+view permission. Staff avatars require sign-in. Chat group pictures require
+chat.use and membership for private groups. Shared references require all
+applicable permissions. Unlinked files are denied except for session-bound
+upload previews (last 512 across the process). Re-upload unsaved previews
+after a restart or eviction. Only application-style PNG, JPG, GIF and WebP
+filenames with matching signatures up to 2 MiB are served. Keep documents
+in their dedicated authenticated workflows. File size and signature
 checks do not verify complete file contents.
 
 Run `python tools/local_backup.py` with Python 3.11 or later to create a local

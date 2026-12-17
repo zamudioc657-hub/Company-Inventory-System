@@ -1,4 +1,5 @@
 #pragma once
+#include <deque>
 
 #include <functional>
 #include <mutex>
@@ -74,6 +75,15 @@ public:
     CredentialService credentials{users, noticeData, auth, config};
 
     SessionStore sessions;
+
+    // Accessed under dbMutex. Pending previews expire with their session or eviction.
+    struct Preview { std::string path, token, scope; };
+    std::deque<Preview> previews;
+    std::string attaching;
+    std::string uploadPreview(const HttpRequest& req, const std::string& scope);
+    Json imageBody(const HttpRequest& req, const std::string& scope, long long id = 0);
+    bool mayReadImage(const HttpRequest& req, const std::string& path);
+    void serveImage(const HttpRequest& req, HttpResponse& res);
     std::mutex dbMutex;  // one connection, so one request at a time touches the database
 };
 

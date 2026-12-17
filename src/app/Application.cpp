@@ -67,9 +67,7 @@ void serveStatic(const AppConfig& config, const HttpRequest& req, HttpResponse& 
         return;
     }
 
-    std::string file;
-    if (util::startsWith(path, "/uploads/")) file = config.resolvePath("data/uploads/" + path.substr(9));
-    else file = config.resolvePath("web" + path);
+    std::string file = config.resolvePath("web" + path);
 
     bool ok = false;
     std::string data = util::readFile(file, &ok);
@@ -182,6 +180,10 @@ int runApplication(const StartupOptions& options) {
         if (util::startsWith(req.path, "/api/")) {
             if (!router.dispatch(req, res)) res.error(404, "Unknown API call.");
             res.addHeader("Cache-Control", "no-store");
+            return;
+        }
+        if (util::startsWith(req.path, "/uploads/")) {
+            context.serveImage(req, res);
             return;
         }
         serveStatic(config, req, res);

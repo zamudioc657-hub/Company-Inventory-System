@@ -1,7 +1,6 @@
 #include "ApiContext.h"
 
 #include "../core/Errors.h"
-#include "../services/UploadService.h"
 
 void registerMemberRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "GET", "/api/members", "members.view",
@@ -56,7 +55,7 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/walkins", "sales.create",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.createWalkin(requestBody(req)), user.can("members.manage")), 201);
+               res.json(toJson(c.memberService.createWalkin(c.imageBody(req, "walkins")), user.can("members.manage")), 201);
            });
 
     // Moves a customer to member or regular customer (never back to a new walk-in). Becoming a member is decided
@@ -79,18 +78,18 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "POST", "/api/walkins/uploads", "sales.create",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
                Json j = Json::object();
-               j["path"] = uploads::saveImage(c.config, requestBody(req).at("data").str());
+               j["path"] = c.uploadPreview(req, "walkins");
                res.json(j, 201);
            });
 
     addApi(router, ctx, "POST", "/api/members", "members.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.create(requestBody(req)), true), 201);
+               res.json(toJson(c.memberService.create(c.imageBody(req, "members")), true), 201);
            });
 
     addApi(router, ctx, "PUT", "/api/members/:id", "members.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.update(idParam(req), requestBody(req)), true));
+               res.json(toJson(c.memberService.update(idParam(req), c.imageBody(req, "members", idParam(req))), true));
            });
 
     addApi(router, ctx, "DELETE", "/api/members/:id", "members.manage",
@@ -106,7 +105,7 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "POST", "/api/members/uploads", "members.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
                Json j = Json::object();
-               j["path"] = uploads::saveImage(c.config, requestBody(req).at("data").str());
+               j["path"] = c.uploadPreview(req, "members");
                res.json(j, 201);
            });
 }
