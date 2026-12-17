@@ -20,6 +20,7 @@ public:
     // setting or changing the PIN needs the password, so an unattended screen cannot be used to set one
     void setPin(long long userId, const std::string& password, const std::string& pin);
     // five wrong PINs in a row remove the PIN, so four digits cannot be guessed through
+    bool recordPinFailure(long long userId);
     void confirmPin(long long userId, const std::string& pin);  // throws 400 unless it is the user's PIN
 
 private:

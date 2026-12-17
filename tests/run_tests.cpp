@@ -249,6 +249,67 @@ static void testAdminApi(Fixture& f, const AuthUser& staff) {
     CHECK(request(req).status == 200 && !ctx.sessions.lookup(token));
 }
 
+static void testAuditProtection(Fixture& f, const AuthUser& root, const AuthUser& admin, const AuthUser& staff) {
+    ApiContext ctx(f.config, *f.db);
+    Router router;
+    registerSettingsRoutes(router, ctx);
+    registerUserRoutes(router, ctx);
+    registerAuthRoutes(router, ctx);
+    auto send = [&](long long actor, std::string method, std::string path, std::string body = "") {
+        HttpRequest req;
+        req.method = method;
+        req.path = path;
+        req.query = "probe=private";
+        req.body = body;
+        req.headers["x-epfr"] = "1";
+        if (actor) req.cookies["epfr_sid"] = ctx.sessions.create(actor);
+        HttpResponse res;
+        CHECK(router.dispatch(req, res));
+        return res;
+    };
+    auto count = [&]() { return f.db->scalarInt("SELECT COUNT(*) AS v FROM admin_audit"); };
+    auto last = [&](long long actor, const std::string& action) {
+        auto row = f.db->queryOne("SELECT * FROM admin_audit ORDER BY id DESC LIMIT 1");
+        return row && row->i64("actor_id") == actor && row->str("action") == action && !row->str("recorded_at").empty();
+    };
+    CHECK(send(0, "GET", "/api/settings/audit").status == 401);
+    CHECK(last(0, "DENIED 401 GET /api/settings/audit"));
+    CHECK(send(staff.id, "PUT", "/api/settings/company", R"({"company_name":"private"})").status == 403);
+    CHECK(last(staff.id, "DENIED 403 PUT /api/settings/company"));
+    auto id = std::to_string(staff.roleId);
+    auto path = "/api/roles/" + id + "/permissions";
+    auto original = ctx.users.permissionsForRole(staff.roleId);
+    Json codes = Json::array(), changed = Json::array();
+    for (const auto& code : original) {
+        codes.push(code);
+        if (code != "inventory.view") changed.push(code);
+    }
+    auto save = [&](const Json& permissions) {
+        Json body = Json::object();
+        body["permissions"] = permissions;
+        return send(admin.id, "PUT", path, body.dump());
+    };
+    const auto before = count();
+    f.db->execute("CREATE TRIGGER reject_delta BEFORE INSERT ON admin_audit WHEN NEW.action LIKE 'ROLE %' "
+                  "BEGIN SELECT RAISE(ABORT,'fictional failure'); END");
+    CHECK(save(changed).status == 503);
+    CHECK(count() == before && ctx.users.permissionsForRole(staff.roleId) == original);
+    f.db->execute("DROP TRIGGER reject_delta");
+    CHECK(save(changed).status == 200 && last(admin.id, "ROLE #" + id + " REVOKE inventory.view"));
+    CHECK(save(codes).status == 200 && last(admin.id, "ROLE #" + id + " GRANT inventory.view"));
+    CHECK(ctx.users.permissionsForRole(staff.roleId) == original);
+    auto company = ctx.settings.get("company_name", "");
+    f.db->execute("CREATE TRIGGER reject_audit BEFORE INSERT ON admin_audit BEGIN SELECT RAISE(IGNORE); END");
+    auto failure = send(root.id, "PUT", "/api/settings/company", R"({"company_name":"private"})");
+    CHECK(failure.status == 503 && failure.body.find("Audit log unavailable") != std::string::npos);
+    CHECK(ctx.settings.get("company_name", "") == company);
+    CHECK(send(admin.id, "POST", "/api/users",
+               R"({"username":"audit_test","password":"TestOnly85","full_name":"Test Only","phone":"0917 000 0085"})").status == 503);
+    CHECK(f.db->scalarInt("SELECT COUNT(*) AS v FROM users WHERE username='audit_test'") == 0);
+    CHECK(send(staff.id, "GET", "/api/settings/audit").status == 403);
+    f.db->execute("DROP TRIGGER reject_audit");
+}
+
 static void testAuthAndRoles(Fixture& f) {
     std::cout << "login and roles\n";
     AuthUser staff = login(f, "staff1", "Staff@123");
@@ -263,6 +324,7 @@ static void testAuthAndRoles(Fixture& f) {
     CHECK_THROWS(f.auth->login("nobody", "whatever"), 401);
 
     testAdminApi(f, staff);
+    testAuditProtection(f, root, admin, staff);
 
     // admin cannot touch admins / super admins, staff accounts are fine
     auto superUser = f.users->findByUsername("superadmin");

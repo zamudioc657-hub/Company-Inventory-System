@@ -182,11 +182,11 @@ export async function render(container) {
   async function audit() {
     const rows = await get('/api/settings/audit');
     if (tab !== 'audit') return;
-    mount(panel, html`<div class="card"><div class="card-head">Latest 100 account and data changes</div>
+    mount(panel, html`<div class="card"><div class="card-head">Latest 100 audit and security events</div>
       <div class="card-body">
-        ${rows.length ? html`<table><thead><tr><th>Time</th><th>User ID</th><th>Action</th></tr></thead>
-          <tbody>${rows.map((row) => html`<tr><td>${row.recorded_at}</td><td>${row.actor_id}</td>
-            <td>${row.action}</td></tr>`)}</tbody></table>` : html`<p>No changes recorded yet.</p>`}
+        ${rows.length ? html`<table><thead><tr><th>Time</th><th>Actor ID</th><th>Action</th></tr></thead>
+          <tbody>${rows.map((row) => html`<tr><td>${row.recorded_at}</td><td>${row.actor_id || 'Unauthenticated'}</td>
+            <td>${row.action}</td></tr>`)}</tbody></table>` : html`<p>No audit events recorded yet.</p>`}
       </div></div>`);
   }
 

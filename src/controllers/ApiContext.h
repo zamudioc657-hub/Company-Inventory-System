@@ -41,6 +41,7 @@ public:
 
     AppConfig& config;
     Database& db;
+    void audit(long long actor, const std::string& action);
 
     UserRepository users;
     CatalogRepository catalog;

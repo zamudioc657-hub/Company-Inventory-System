@@ -15,6 +15,17 @@ private:
     int status_;
 };
 
+// A rejected credential check is a security event even when the API returns 400.
+class CredentialError : public AppError {
+public:
+    explicit CredentialError(const std::string& message) : AppError(400, message) {}
+};
+
+class IncorrectPin : public CredentialError {
+public:
+    using CredentialError::CredentialError;
+};
+
 inline AppError badRequest(const std::string& m) { return AppError(400, m); }
 inline AppError unauthorized(const std::string& m) { return AppError(401, m); }
 inline AppError forbidden(const std::string& m) { return AppError(403, m); }

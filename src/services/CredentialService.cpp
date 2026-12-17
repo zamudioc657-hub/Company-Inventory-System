@@ -30,17 +30,22 @@ void CredentialService::setPin(long long userId, const std::string& password, co
     notices_.markKindRead(userId, kReminder);
 }
 
+bool CredentialService::recordPinFailure(long long userId) {
+    if (users_.addPinFailure(userId) < kMaxPinFailures) return false;
+    users_.setPinHash(userId, "");
+    return true;
+}
+
 void CredentialService::confirmPin(long long userId, const std::string& pin) {
     const std::string hash = users_.pinHash(userId);
-    if (hash.empty()) throw badRequest("Set a 4-digit PIN first (Settings > My account).");
-    if (pin.empty()) throw badRequest("Enter your 4-digit PIN to confirm.");
+    if (hash.empty()) throw CredentialError("Set a 4-digit PIN first (Settings > My account).");
+    if (pin.empty()) throw CredentialError("Enter your 4-digit PIN to confirm.");
 
     if (!crypto::verifyPassword(pin, hash)) {
-        if (users_.addPinFailure(userId) >= kMaxPinFailures) {
-            users_.setPinHash(userId, "");
-            throw badRequest("Too many wrong PINs, so the PIN was removed. Set a new one with your password.");
+        if (recordPinFailure(userId)) {
+            throw IncorrectPin("Too many wrong PINs, so the PIN was removed. Set a new one with your password.");
         }
-        throw badRequest("Incorrect PIN.");
+        throw IncorrectPin("Incorrect PIN.");
     }
     users_.clearPinFailures(userId);
 }

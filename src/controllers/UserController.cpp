@@ -14,12 +14,18 @@ void registerUserRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/users", "users.manage",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.userService.create(user, requestBody(req))), 201);
+               auto created = c.userService.create(user, requestBody(req));
+               c.audit(user.id, "POST /api/users #" + std::to_string(created.id) + " role=" + created.roleCode);
+               res.json(toJson(created), 201);
            });
 
     addApi(router, ctx, "PUT", "/api/users/:id", "users.manage",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
+               auto before = c.users.findById(idParam(req));
                auto updated = c.userService.update(user, idParam(req), requestBody(req));
+               if (before && (before->roleCode != updated.roleCode || before->status != updated.status))
+                   c.audit(user.id, "ACCOUNT #" + std::to_string(updated.id) + " " + before->roleCode + "/" +
+                           before->status + " -> " + updated.roleCode + "/" + updated.status);
                if (updated.status != "active") c.sessions.revoke(updated.id);
                res.json(toJson(updated));
            });
@@ -60,7 +66,16 @@ void registerUserRoutes(Router& router, ApiContext& ctx) {
                Json body = requestBody(req);
                std::vector<std::string> codes;
                for (const auto& item : body.at("permissions").items()) codes.push_back(item.str());
-               c.userService.setRolePermissions(user, idParam(req), codes);
+               const auto id = idParam(req);
+               auto previous = c.users.permissionsForRole(id);
+               c.userService.setRolePermissions(user, id, codes);
+               auto saved = c.users.permissionsForRole(id);
+               const std::set<std::string> before(previous.begin(), previous.end()), after(saved.begin(), saved.end());
+               const auto role = "ROLE #" + std::to_string(id);
+               for (const auto& code : before)
+                   if (!after.count(code)) c.audit(user.id, role + " REVOKE " + code);
+               for (const auto& code : after)
+                   if (!before.count(code)) c.audit(user.id, role + " GRANT " + code);
                res.json(c.userService.rolesAndPermissions());
            });
 }

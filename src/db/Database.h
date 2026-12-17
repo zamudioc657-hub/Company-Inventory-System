@@ -75,23 +75,47 @@ public:
     std::unique_ptr<Row> queryOne(const std::string& sql, const Params& params = {});
     long long scalarInt(const std::string& sql, const Params& params = {});
     double scalarDouble(const std::string& sql, const Params& params = {});
+
+private:
+    friend class DbTransaction;
+    bool transactionActive_ = false;
+    bool rollbackOnly_ = false;
 };
 
 // Rolls back automatically unless commit() was called.
 class DbTransaction {
 public:
-    explicit DbTransaction(Database& db) : db_(db) { db_.begin(); }
-    ~DbTransaction() {
-        if (!done_) {
-            try { db_.rollback(); } catch (...) {}
+    // Repository transactions join an enclosing request transaction. Only
+    // its owner can commit, and an abandoned inner scope poisons the unit.
+    explicit DbTransaction(Database& db) : db_(db), owner_(!db.transactionActive_) {
+        if (owner_) {
+            db_.begin();
+            db_.transactionActive_ = true;
+            db_.rollbackOnly_ = false;
         }
     }
-    void commit() { db_.commit(); done_ = true; }
+    ~DbTransaction() {
+        if (done_) return;
+        db_.rollbackOnly_ = true;
+        if (owner_) {
+            try { db_.rollback(); } catch (...) {}
+            db_.transactionActive_ = false;
+        }
+    }
+    void commit() {
+        if (done_ || db_.rollbackOnly_) throw DbError("Transaction cannot commit.");
+        if (owner_) {
+            db_.commit();
+            db_.transactionActive_ = false;
+        }
+        done_ = true;
+    }
 
     DbTransaction(const DbTransaction&) = delete;
     DbTransaction& operator=(const DbTransaction&) = delete;
 
 private:
     Database& db_;
+    bool owner_;
     bool done_ = false;
 };

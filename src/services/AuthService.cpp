@@ -84,8 +84,8 @@ AuthUser AuthService::login(const std::string& usernameIn, const std::string& pa
 void AuthService::confirmPassword(long long userId, const std::string& password) {
     Attempts& att = attempts_["confirm:" + std::to_string(userId)];
     std::time_t now = std::time(nullptr);
-    if (att.lockedUntil > now) throw badRequest("Too many wrong passwords. Please wait a minute and try again.");
-    if (password.empty()) throw badRequest("Enter your password to confirm.");
+    if (att.lockedUntil > now) throw CredentialError("Too many wrong passwords. Please wait a minute and try again.");
+    if (password.empty()) throw CredentialError("Enter your password to confirm.");
 
     auto user = users_.findById(userId);
     if (!user || user->status != "active" || !crypto::verifyPassword(password, user->passwordHash)) {
@@ -93,17 +93,17 @@ void AuthService::confirmPassword(long long userId, const std::string& password)
             att.lockedUntil = now + kLockSeconds;
             att.failures = 0;
         }
-        throw badRequest("Incorrect password.");
+        throw CredentialError("Incorrect password.");
     }
     att = Attempts{};
 }
 
 AuthUser AuthService::approver(const std::string& usernameIn, const std::string& password) {
     std::string username = util::toLower(util::trim(usernameIn));
-    if (username.empty() || password.empty()) throw badRequest("Enter the username and password of an admin or super admin.");
+    if (username.empty() || password.empty()) throw CredentialError("Enter the username and password of an admin or super admin.");
     Attempts& att = attempts_["approve:" + username];
     std::time_t now = std::time(nullptr);
-    if (att.lockedUntil > now) throw badRequest("Too many wrong attempts. Please wait a minute and try again.");
+    if (att.lockedUntil > now) throw CredentialError("Too many wrong attempts. Please wait a minute and try again.");
 
     auto user = users_.findByUsername(username);
     bool ok = user && user->status == "active" && crypto::verifyPassword(password, user->passwordHash) &&
@@ -114,7 +114,7 @@ AuthUser AuthService::approver(const std::string& usernameIn, const std::string&
             att.failures = 0;
         }
         // the same words for a wrong password, an unknown name and a non-admin, so nothing is revealed
-        throw badRequest("Those are not the credentials of an admin or super admin.");
+        throw CredentialError("Those are not the credentials of an admin or super admin.");
     }
     att = Attempts{};
     return makeAuthUser(*user, users_.permissionsForRole(user->roleId));

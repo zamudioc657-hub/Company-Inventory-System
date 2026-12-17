@@ -69,17 +69,49 @@ Json userSummary(ApiContext& ctx, const AuthUser& user) {
     return j;
 }
 
+void ApiContext::audit(long long actor, const std::string& action) {
+    try {
+        if (action.size() > 180 || db.execute(
+                "INSERT INTO admin_audit (actor_id, action, recorded_at) VALUES (?, ?, ?)",
+                {actor, action, util::nowTimestamp()}) != 1)
+            throw DbError("Audit insert failed");
+    } catch (const DbError&) {
+        std::cerr << "[audit] Event storage unavailable" << std::endl;
+        throw AppError(503, "Audit log unavailable. The action was blocked. Contact your administrator.");
+    }
+}
+
+namespace {
+// Use the registered route and numeric IDs only. Never record supplied URLs,
+// request bodies, credentials, cookies or free-form error messages.
+std::string auditAction(const HttpRequest& req, const std::string& pattern) {
+    std::string action = req.method + " " + pattern;
+    if (util::startsWith(pattern, "/api/users/") || util::startsWith(pattern, "/api/roles/")) {
+        auto it = req.params.find("id");
+        if (it != req.params.end()) {
+            auto id = util::parseInt(it->second, 0);
+            if (id > 0) action += " #" + std::to_string(id);
+        }
+    }
+    return action;
+}
+}  // namespace
+
 void addApi(Router& router, ApiContext& ctx, const std::string& method, const std::string& pattern,
             const std::string& permission, ApiHandler handler) {
     router.add(method, pattern, [&ctx, permission, handler, pattern](HttpRequest& req, HttpResponse& res) {
+        std::lock_guard<std::mutex> lock(ctx.dbMutex);
+        AuthUser user;
+        const auto action = auditAction(req, pattern);
+        const bool configWrite = action == "PUT /api/settings/database";
         try {
             // A custom header on anything that changes data. Browsers will not add it to
             // cross-site form posts, which keeps other web pages from driving the app.
-            if (req.method != "GET" && req.header("x-epfr") != "1") throw forbidden("Request was blocked.");
+            if (req.method != "GET" && req.header("x-epfr") != "1") {
+                if (auto uid = ctx.sessions.lookup(sessionToken(req), false)) user.id = *uid;
+                throw forbidden("Request was blocked.");
+            }
 
-            std::lock_guard<std::mutex> lock(ctx.dbMutex);
-
-            AuthUser user;
             if (permission != kPublic) {
                 auto uid = ctx.sessions.lookup(sessionToken(req), req.queryValue("background") != "1");
                 if (!uid) throw unauthorized("Please sign in.");
@@ -89,12 +121,32 @@ void addApi(Router& router, ApiContext& ctx, const std::string& method, const st
                     throw unauthorized("Your session has ended. Please sign in again.");
                 }
                 user = *loaded;
-                ctx.chatData.touch(user.id, util::nowTimestamp());
                 if (!permission.empty() && !user.can(permission))
                     throw forbidden("You do not have permission to do that.");
+                ctx.chatData.touch(user.id, util::nowTimestamp());
+            }
+
+            std::unique_ptr<DbTransaction> tx;
+            if (user.id && req.method != "GET") {
+                if (configWrite) {
+                    // File writes cannot participate in a SQL transaction.
+                    ctx.audit(user.id, "INTENT " + action);
+                } else {
+                    tx = std::make_unique<DbTransaction>(ctx.db);
+                    if (action != "POST /api/users") ctx.audit(user.id, action);
+                }
             }
             ctx.attaching.clear();
             handler(ctx, user, req, res);
+            if (res.status >= 400) return;
+            if (tx) tx->commit();
+            if (configWrite) {
+                try {
+                    ctx.audit(user.id, "SAVED " + action);
+                } catch (const AppError&) {
+                    throw AppError(503, "Configuration saved, but audit completion failed. Contact your administrator before retrying.");
+                }
+            }
             if (!ctx.attaching.empty() && res.status < 400) {
                 for (auto it = ctx.previews.begin(); it != ctx.previews.end(); ++it) {
                     if (it->path == ctx.attaching) {
@@ -103,20 +155,25 @@ void addApi(Router& router, ApiContext& ctx, const std::string& method, const st
                     }
                 }
             }
-            if (user.id && req.method != "GET" && res.status < 400) {
-                // Never record request bodies, query strings, cookies or raw paths.
-                try {
-                    ctx.db.execute("INSERT INTO admin_audit (actor_id, action, recorded_at) VALUES (?, ?, ?)",
-                                   {user.id, req.method + " " + pattern, util::nowTimestamp()});
-                } catch (const DbError&) {
-                    // Retrying an already completed write could duplicate it.
-                    res.addHeader("X-EPFR-Audit", "failed");
-                    std::cerr << "[audit] Could not record completed action" << std::endl;
-                }
-            }
         } catch (const AppError& e) {
             res = HttpResponse();
             res.error(e.status(), e.what());
+            if (e.status() == 503) res.addHeader("X-EPFR-Audit", "failed");
+            // The anonymous startup session probe is expected, not a denied operation.
+            if (pattern == "/api/me" && sessionToken(req).empty()) return;
+            if (e.status() == 401 || e.status() == 403 || dynamic_cast<const CredentialError*>(&e)) {
+                try {
+                    DbTransaction denial(ctx.db);
+                    // The failed request rolled back its PIN counter along with the write.
+                    if (dynamic_cast<const IncorrectPin*>(&e)) ctx.credentials.recordPinFailure(user.id);
+                    ctx.audit(user.id, "DENIED " + std::to_string(e.status()) + " " + action);
+                    denial.commit();
+                } catch (const std::exception&) {
+                    std::cerr << "[audit] " << util::nowTimestamp() << " actor=" << user.id
+                              << " DENIED " << e.status() << " " << action << std::endl;
+                    res.addHeader("X-EPFR-Audit", "failed");
+                }
+            }
         } catch (const DbError& e) {
             std::cerr << "[database] " << "Request failed" << std::endl;
             res = HttpResponse();

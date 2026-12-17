@@ -43,8 +43,25 @@ in schema_migrations before launching. The SQLite demo is for isolated tests.
 
 Passwords use PBKDF2-SHA256 with 600,000 iterations. Legacy hashes upgrade on
 successful login. Sessions expire after 30 minutes idle or eight hours total.
-The Super Admin can read the last 100 authenticated write events at
-GET /api/settings/audit. Login and logout events use sign_in_log.
+Super Admin can review the latest 100 security and audit events under
+**System Settings → Audit log** or via `GET /api/settings/audit`. Successful
+sign-ins and sign-outs use `sign_in_log`. The audit log includes API denials,
+credential failures, authenticated writes and customer photo authorizations.
+Actor 0 means unauthenticated. A routine anonymous session check is excluded.
+For account and role actions, # identifies the affected account or role.
+Each permission added or removed has a separate GRANT or REVOKE event.
+The log uses registered route patterns and excludes raw request content.
+
+Authenticated database writes and audit entries commit together. An audit
+storage failure blocks the write with HTTP 503. Denied access stays denied
+even when recording fails. In this case check server stderr for the
+sanitized event and the response for `X-EPFR-Audit: failed`. Arrange
+protected collection of stderr if durable fallback records are required.
+
+Database connection configuration lives outside SQL. Its INTENT event must
+be saved before writing the file. A SAVED event confirms completion. If
+completion logging fails, verify the configuration before retrying.
+File operations and session changes cannot be rolled back by SQL.
 
 The login and profile responses show only the database engine. API writes
 require the `X-EPFR: 1` header. Keep the server on loopback.
