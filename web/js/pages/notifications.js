@@ -1,0 +1,60 @@
+// Notification center: everything the signed-in user was told about.
+import { get, post } from '../api.js';
+import { html, raw, mount, $, $$, dateTime } from '../util.js';
+import { icon } from '../icons.js';
+import { toast, backButton } from '../ui.js';
+import { noteBody } from '../notice.js';
+
+export const KINDS = { report: 'Report submitted', review: 'Report result', stock: 'Stock', void: 'Voided sale', overdue: 'Overdue rental', security: 'Security' };
+
+export async function openNotification(item) {
+  if (!item.read) await post(`/api/notifications/${item.id}/read`);
+  window.dispatchEvent(new Event('epfr:notices'));
+  if (location.hash !== item.link) location.hash = item.link;
+}
+
+export async function render(container) {
+  let onlyUnread = false;
+  let items = [];
+
+  mount(container, html`
+    <div class="page-head">${backButton()}<h1>${raw(icon('bell'))} Notifications</h1><span class="sub" id="n-count"></span>
+      <div class="actions"><button class="btn btn-primary" type="button" id="n-all">${raw(icon('check'))} Mark all as read</button></div></div>
+    <div class="tabs"><button type="button" data-f="all" class="active">All</button><button type="button" data-f="unread">Unread</button></div>
+    <div class="card flush"><div class="card-body" id="n-list"></div></div>`);
+
+  async function load() {
+    const data = await get('/api/notifications');
+    items = data.items;
+    $('#n-count', container).textContent = `${data.unread} unread`;
+    const shown = items.filter((n) => !onlyUnread || !n.read);
+    mount($('#n-list', container), shown.length ? html`${shown.map((n) => html`
+      <div class="note ${n.read ? '' : 'unread'}" data-id="${n.id}">
+        <button type="button" class="note-open note-card">${noteBody(n)}</button>
+        ${n.read ? '' : html`<button type="button" class="btn btn-sm" data-read>Mark as read</button>`}
+      </div>`)}` : html`<div class="empty">No notifications.</div>`);
+  }
+
+  const fail = (e) => toast(e.message, 'bad');
+  $('#n-list', container).addEventListener('click', async (e) => {
+    const row = e.target.closest('.note');
+    if (!row) return;
+    const item = items.find((n) => String(n.id) === row.dataset.id);
+    try {
+      if (e.target.closest('[data-read]')) {
+        await post(`/api/notifications/${item.id}/read`);
+        window.dispatchEvent(new Event('epfr:notices'));
+        await load();
+      } else if (e.target.closest('.note-open')) await openNotification(item);
+    } catch (err) { fail(err); }
+  });
+  $('#n-all', container).addEventListener('click', async () => {
+    try { await post('/api/notifications/read-all'); window.dispatchEvent(new Event('epfr:notices')); await load(); } catch (e) { fail(e); }
+  });
+  $$('.tabs button', container).forEach((b) => b.addEventListener('click', () => {
+    onlyUnread = b.dataset.f === 'unread';
+    $$('.tabs button', container).forEach((x) => x.classList.toggle('active', x === b));
+    load().catch(fail);
+  }));
+  await load();
+}

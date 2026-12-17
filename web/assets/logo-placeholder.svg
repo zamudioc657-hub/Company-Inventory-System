@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Logo placeholder">
+  <rect width="200" height="200" rx="18" fill="#1c1b19"/>
+  <circle cx="100" cy="86" r="52" fill="none" stroke="#e4d8b8" stroke-width="5"/>
+  <circle cx="100" cy="86" r="34" fill="none" stroke="#e4d8b8" stroke-width="5"/>
+  <circle cx="100" cy="86" r="14" fill="#94763a"/>
+  <path d="M100 26v22M100 124v22M40 86h22M138 86h22" stroke="#e4d8b8" stroke-width="5" stroke-linecap="round"/>
+  <text x="100" y="172" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#e4d8b8" letter-spacing="1">LOGO PLACEHOLDER</text>
+</svg>

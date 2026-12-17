@@ -1,0 +1,16 @@
+{
+  "name": "EPFR Inventory (C++ + MariaDB)",
+  "image": "mcr.microsoft.com/devcontainers/cpp:1-ubuntu-24.04",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "sudo service mariadb start || true",
+  "forwardPorts": [8765, 3306],
+  "portsAttributes": {
+    "8765": { "label": "EPFR app", "onAutoForward": "notify" },
+    "3306": { "label": "MariaDB (for HeidiSQL)", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-vscode.cmake-tools", "ms-vscode.cpptools"]
+    }
+  }
+}

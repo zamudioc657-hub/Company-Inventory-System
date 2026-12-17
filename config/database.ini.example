@@ -1,0 +1,20 @@
+; El Paso Firing Range - Inventory System
+; Template for a real MySQL / MariaDB connection.
+; Copy this file to database.ini, fill in the values, then restart the program.
+; Do not commit database.ini with a real password to source control.
+
+[database]
+driver = mysql
+sqlite_path = data/epfr_demo.db
+host = 127.0.0.1
+port = 3306
+user = epfr_app
+; leave empty and set the EPFR_DB_PASSWORD environment variable if you prefer
+password = change-me
+name = inventory_db
+; set to false for production so demo data is never created by accident
+seed_demo_when_empty = false
+
+[server]
+port = 8765
+open_window = true

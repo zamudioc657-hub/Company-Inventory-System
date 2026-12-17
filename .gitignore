@@ -1,43 +1,19 @@
-﻿# Build output
-/build/
+# build output
 build/
-/cmake-build-*/
-cmake-build-*/
-/out/
+dist/
 
-# Visual Studio
-/.vs/
-.vs/
-*.suo
-*.user
-*.VC.db
-*.VC.VC.opendb
-
-# CMake generated files
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-compile_commands.json
-
-# Compiled binaries and objects
-*.exe
-*.dll
-*.lib
-*.obj
-*.pdb
-*.ilk
-
-# Local credentials and configurations
-.env
-.env.*
-!.env.example
-*.local.ini
-
-# Database backups and dumps
-/database/dumps/
-*.sql.gz
-*.dump
-
-# Temporary files and logs
-*.tmp
+# local runtime data and secrets (never commit)
+config/database.ini
+config/secret.key
+data/*.db
+data/*.db-journal
+data/uploads/
+data/reports/
+data/chat/
 *.log
+
+/.epfr-recovery/
+/EPFR/
+/data/
+/config/*.ini
+
