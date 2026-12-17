@@ -63,7 +63,8 @@ Json SettingsService::updateLogo(const Json& body) {
 Json SettingsService::appInfo() {
     Json j = Json::object();
     j["driver"] = db_.driverName();
-    j["database"] = db_.description();
+    // Also served before login. Keep connection details out of this response.
+    j["database"] = db_.driverName() == "sqlite" ? "SQLite" : "MySQL/MariaDB";
     j["demo_database"] = db_.driverName() == "sqlite";
     j["demo_data"] = repo_.get("demo_data", "false") == "true";
     j["company_name"] = repo_.get("company_name", "El Paso Firing Range");

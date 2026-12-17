@@ -89,7 +89,7 @@ Note for 7.2 (calendar): staff report submission deadline must appear on the cal
 - [x] 7.2 Sales calendar
 - [x] 7.3 Editable user and company profiles
 - [ ] 7.4 UI/UX redesign with icon-only light/dark toggle
-- [ ] 8.1 Security audit and improvements
+- [ ] 8.1 Administrative security review completed 2026-12-17. Shared image access and file validation limitations remain.
 - [ ] 8.2 Backup and restore (local utility verified on a limited fixture, see below)
 
   2026-12-17 — Tested tools/local_backup.py with real MariaDB 13.0.2 clients
@@ -224,3 +224,11 @@ Used fictional records in a separate schema on the same MariaDB service for brow
 ## 2026-12-17 — Isolated MariaDB verification
 
 Compiled the current C++ driver and migration runner with MinGW and Connector/C in a temporary harness. On an isolated loopback MariaDB 13.0.2 instance with an empty baseline (DROP block omitted), migration 021 failed because of a leading UTF-8 BOM. Updated dbfactory::runScript to skip that marker without changing migration files. Recompiled and repeated on a fresh instance. All 35 migrations applied, then zero on each of two restarts. A fictional category passed parameterized create/read/update, commit and rollback checks. The committed value survived restart and deletion persisted after the next restart. Used a temporary privileged account. No live database changes. Oracle MySQL, restricted grants, full CTest and UI workflows were not retested.
+
+## 2026-12-17 - 8.1 administrative security audit
+
+Reviewed shared API checks, account/profile, supplier permissions, chat, notifications and staff report uploads. Public app-info and signed-in summaries exposed SQLite paths or MariaDB host/schema via the database description. Replaced it with an engine label and documented the change in README.
+
+Fresh temporary MinGW Debug build with MySQL disabled and fictional in-memory SQLite data. CTest passed before (814 checks) and after (830 checks, zero failures). Existing coverage includes invalid login, password verification, idle and absolute expiration, revocation and rejected uploads. Added router checks for anonymous denial, staff denial on user listing, profile redaction, missing/incorrect X-EPFR headers and successful logout invalidation. Reviewed HttpOnly/SameSite=Strict and response headers in source only.
+
+Open findings: shared /uploads/ files have no session check, including profile images. Public branding also uses this mechanism. Separate private images from public branding before relying on confidentiality. Image signatures and report format heuristics cannot establish full file validity. No browser, real-time expiry, live HTTP, MariaDB/MySQL or production verification in this audit.

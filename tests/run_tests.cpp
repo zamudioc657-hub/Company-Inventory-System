@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include <mutex>
 #include "http/SessionStore.h"
+#include "controllers/ApiContext.h"
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -160,6 +161,40 @@ static void testSeedConsistency(Fixture& f) {
 
 static AuthUser login(Fixture& f, const std::string& user, const std::string& pw) { return f.auth->login(user, pw); }
 
+static void testAdminApi(Fixture& f, const AuthUser& staff) {
+    ApiContext ctx(f.config, *f.db);
+    Router router;
+    registerAuthRoutes(router, ctx);
+    registerUserRoutes(router, ctx);
+    auto request = [&](HttpRequest req) {
+        HttpResponse res;
+        CHECK(router.dispatch(req, res));
+        return res;
+    };
+    HttpRequest req;
+    req.method = "GET";
+    req.path = "/api/app-info";
+    auto info = request(req);
+    CHECK(info.status == 200 && Json::parse(info.body).at("database").str() == "SQLite");
+    req.path = "/api/me";
+    CHECK(request(req).status == 401);
+    auto token = ctx.sessions.create(staff.id);
+    req.cookies["epfr_sid"] = token;
+    auto me = request(req);
+    CHECK(me.status == 200 && me.body.find(token) == std::string::npos);
+    CHECK(me.body.find(f.users->findById(staff.id).value().passwordHash) == std::string::npos);
+    CHECK(me.body.find(f.db->description()) == std::string::npos);
+    req.path = "/api/users";
+    CHECK(request(req).status == 403);
+    req.method = "POST";
+    req.path = "/api/logout";
+    CHECK(request(req).status == 403);
+    req.headers["x-epfr"] = "0";
+    CHECK(request(req).status == 403 && ctx.sessions.lookup(token));
+    req.headers["x-epfr"] = "1";
+    CHECK(request(req).status == 200 && !ctx.sessions.lookup(token));
+}
+
 static void testAuthAndRoles(Fixture& f) {
     std::cout << "login and roles\n";
     AuthUser staff = login(f, "staff1", "Staff@123");
@@ -172,6 +207,8 @@ static void testAuthAndRoles(Fixture& f) {
 
     CHECK_THROWS(f.auth->login("staff1", "wrong"), 401);
     CHECK_THROWS(f.auth->login("nobody", "whatever"), 401);
+
+    testAdminApi(f, staff);
 
     // admin cannot touch admins / super admins, staff accounts are fine
     auto superUser = f.users->findByUsername("superadmin");

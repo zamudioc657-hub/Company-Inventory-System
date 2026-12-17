@@ -35,6 +35,12 @@ successful login. Sessions expire after 30 minutes idle or eight hours total.
 The Super Admin can read the last 100 authenticated write events at
 GET /api/settings/audit. Login and logout events use sign_in_log.
 
+The login and profile responses show only the database engine. API writes
+require the `X-EPFR: 1` header. Keep the server on loopback. Shared images
+under `/uploads/` are readable without signing in by anyone with the URL.
+Do not use shared images for confidential files. File size and signature
+checks do not verify complete file contents.
+
 Run `python tools/local_backup.py` with Python 3.11 or later to create a local
 database dump and checksum under data/backups. Protect this directory. Back up
 uploaded files, chat attachments, reports and configuration separately.
