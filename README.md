@@ -15,7 +15,18 @@ Override it with -DMARIADB_ROOT if necessary.
 cmake -S . -B build -G "MinGW Makefiles" -DEPFR_WITH_MYSQL=ON
 cmake --build build -j 4
 ctest --test-dir build --output-on-failure
+node --test tests/notifications.test.mjs
 ```
+
+For a clean build, replace `build` in all three CMake/CTest commands with a
+new directory such as `build/clean-check`. The notification tests require Node.js.
+On 2026-12-17 the clean build passed 830 C++ checks and two Node tests.
+A separate HTTP smoke test verified login, session access and logout on
+isolated MariaDB 13.0.2. Full HTTP and Oracle MySQL coverage remain unverified.
+
+**Data loss warning** — `database/mysql/01_schema.sql` selects
+`epfr_inventory` and drops tables even if another database was initially
+selected. Use it only on a fresh disposable server for testing.
 
 On 2026-12-17, a separate integration check against MariaDB 13.0.2 verified
 the C++ driver, migrations 001–035 on a fresh schema, category CRUD, commit,
