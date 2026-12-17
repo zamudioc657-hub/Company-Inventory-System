@@ -90,7 +90,16 @@ Note for 7.2 (calendar): staff report submission deadline must appear on the cal
 - [x] 7.3 Editable user and company profiles
 - [ ] 7.4 UI/UX redesign with icon-only light/dark toggle
 - [ ] 8.1 Security audit and improvements
-- [ ] 8.2 Backup and restore
+- [ ] 8.2 Backup and restore (local utility verified on a limited fixture, see below)
+
+  2026-12-17 — Tested tools/local_backup.py with real MariaDB 13.0.2 clients
+  and temporary loopback servers, redirecting paths and port in memory.
+  Migration 035 and one fictional audit row only. Dump creation, tamper
+  rejection, restore and safety backup recovery passed. A deliberate SQL
+  error left earlier changes applied. Replaying the pre-import backup
+  recovered the previous row. Removing admin_audit blocked the safety
+  backup. Recreating the empty table from 035 allowed recovery in the test.
+  No live DB access. Full schema, restricted grants and app checks unverified.
 - [ ] 8.3 Full system testing and bug fixing
 - [ ] 8.4 Codespaces configuration and deployment docs
 

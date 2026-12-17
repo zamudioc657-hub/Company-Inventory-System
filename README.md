@@ -44,6 +44,21 @@ with a private MariaDB client file. The tool checks the checksum and creates a
 fresh backup before overwriting tables. SQL restore is not atomic. Do not use
 this tool for the previous application's database.
 
+If a restore fails after SQL import starts, earlier changes may persist.
+
+1. Keep EPFR and other writers stopped. Save the error and the exact
+   `Backup saved` path printed by the failed attempt. Preserve that SQL file
+   and its matching `.sha256` outside the working directory as well.
+2. To return to the pre-import state, run the restore command above from the
+   project root using that safety backup's filename and the private client
+   file. Confirm `inventory_db` only after checking the target (127.0.0.1:3306).
+   Each retry creates another backup that may contain partial data.
+3. If the database or `admin_audit` is missing, the mandatory safety backup
+   blocks restore. Stop and have a database administrator recover the trusted
+   dump in an isolated instance before replacing any live data.
+4. Check for successful completion and compare table counts and known records
+   with the expected state before restarting EPFR.
+
 ## What is inside
 
 | Module | What it does |
