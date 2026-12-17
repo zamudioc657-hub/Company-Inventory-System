@@ -1,4 +1,4 @@
--- 014: notifications, chat list options, profile description. NOT YET RUN on a MySQL/MariaDB server.
+-- 014: notifications, chat list options, profile description.
 CREATE TABLE notifications (
     id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id    INT UNSIGNED NOT NULL,

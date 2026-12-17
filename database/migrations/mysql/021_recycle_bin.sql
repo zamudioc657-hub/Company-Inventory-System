@@ -1,4 +1,4 @@
-﻿-- 021: recycle bin and category pictures. NOT YET RUN on a MySQL/MariaDB server.
+﻿-- 021: recycle bin and category pictures.
 ALTER TABLE categories ADD COLUMN image VARCHAR(255) NULL;
 
 CREATE TABLE recycle_bin (

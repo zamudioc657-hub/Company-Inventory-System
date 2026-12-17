@@ -1,4 +1,4 @@
--- 020: equipment type, to recognise firearms. NOT YET RUN on a MySQL/MariaDB server.
+-- 020: equipment type, to recognise firearms.
 ALTER TABLE rental_assets ADD COLUMN equipment_type VARCHAR(20) NOT NULL DEFAULT 'other';
 ALTER TABLE member_equipment ADD COLUMN equipment_type VARCHAR(20) NOT NULL DEFAULT 'other';
 -- existing records are classified by their name where it is obvious; check them afterwards

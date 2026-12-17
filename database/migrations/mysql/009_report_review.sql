@@ -1,4 +1,4 @@
--- 009: review of submitted reports. NOT YET RUN on a MySQL/MariaDB server.
+-- 009: review of submitted reports.
 ALTER TABLE staff_reports
     ADD COLUMN reviewed_by INT UNSIGNED NULL,
     ADD COLUMN reviewed_at DATETIME NULL,

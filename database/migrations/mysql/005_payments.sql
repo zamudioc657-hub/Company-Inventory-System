@@ -1,5 +1,4 @@
 -- 005: payment status, payment history, and E-Wallet / Online Banking as methods.
--- NOT YET RUN on a MySQL/MariaDB server.
 ALTER TABLE sales
     ADD COLUMN payment_channel VARCHAR(30) NULL,
     ADD COLUMN amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,

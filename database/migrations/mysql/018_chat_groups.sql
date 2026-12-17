@@ -1,4 +1,4 @@
--- 018: group chats and pinned messages. NOT YET RUN on a MySQL/MariaDB server.
+-- 018: group chats and pinned messages.
 CREATE TABLE chat_groups (
     id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
     name       VARCHAR(60) NOT NULL,

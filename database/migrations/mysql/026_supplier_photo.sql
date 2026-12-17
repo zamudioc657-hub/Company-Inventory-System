@@ -1,2 +1,2 @@
--- 026: optional picture (logo) of a supplier. NOT YET RUN on a MySQL/MariaDB server.
+-- 026: optional picture (logo) of a supplier.
 ALTER TABLE suppliers ADD COLUMN photo VARCHAR(255) NULL;

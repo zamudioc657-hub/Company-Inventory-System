@@ -1,6 +1,5 @@
 -- 002: members, the optional member link on sales, and the members.* permissions.
 -- Additive only: existing sales keep member_id = NULL.
--- NOT YET RUN on a MySQL/MariaDB server.
 
 CREATE TABLE members (
     id         INT UNSIGNED NOT NULL AUTO_INCREMENT,

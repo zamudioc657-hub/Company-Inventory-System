@@ -1,4 +1,4 @@
--- 015: seen time, several chat pictures, sign-in log. NOT YET RUN on a MySQL/MariaDB server.
+-- 015: seen time, several chat pictures, sign-in log.
 ALTER TABLE chat_reads ADD COLUMN read_at DATETIME NULL;
 
 CREATE TABLE chat_images (

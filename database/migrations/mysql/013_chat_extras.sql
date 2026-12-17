@@ -1,4 +1,4 @@
--- 013: message editing and pictures, profile pictures. NOT YET RUN on a MySQL/MariaDB server.
+-- 013: message editing and pictures, profile pictures.
 ALTER TABLE chat_messages
     ADD COLUMN image VARCHAR(80) NULL,
     ADD COLUMN edited_at DATETIME NULL,

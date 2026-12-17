@@ -1,4 +1,4 @@
--- 008: daily sales report files submitted by staff. NOT YET RUN on a MySQL/MariaDB server.
+-- 008: daily sales report files submitted by staff.
 CREATE TABLE staff_reports (
     id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id      INT UNSIGNED NOT NULL,

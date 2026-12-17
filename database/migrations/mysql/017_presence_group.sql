@@ -1,4 +1,4 @@
--- 017: online status, system chat lines, group removals. NOT YET RUN on a MySQL/MariaDB server.
+-- 017: online status, system chat lines, group removals.
 ALTER TABLE users ADD COLUMN last_seen DATETIME NULL, ADD COLUMN signed_out TINYINT NOT NULL DEFAULT 0;
 ALTER TABLE chat_messages ADD COLUMN is_system TINYINT NOT NULL DEFAULT 0;
 CREATE TABLE chat_group_removed (

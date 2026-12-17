@@ -1,5 +1,5 @@
 -- 004: services, company rental equipment, member-owned equipment, non-stock sale lines, rentals.
--- Additive only. NOT YET RUN on a MySQL/MariaDB server.
+-- Additive only.
 
 CREATE TABLE services (
     id         INT UNSIGNED NOT NULL AUTO_INCREMENT,

@@ -1,5 +1,4 @@
 -- 032: sales calendar becomes its own permission (Super Admin only) and a limited roles permission for the Admin.
--- NOT YET RUN on a MySQL/MariaDB server.
 INSERT INTO permissions (code, module, description) VALUES
     ('calendar.view', 'Sales', 'View the sales calendar'),
     ('roles.limited', 'Users', 'Turn some Staff permissions on or off (the list is fixed in the program)');

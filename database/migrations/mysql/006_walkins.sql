@@ -1,4 +1,4 @@
--- 006: walk-in customers are customer records too. NOT YET RUN on a MySQL/MariaDB server.
+-- 006: walk-in customers are customer records too.
 ALTER TABLE members
     ADD COLUMN customer_type VARCHAR(10) NOT NULL DEFAULT 'member',
     ADD COLUMN id_type VARCHAR(40) NULL,

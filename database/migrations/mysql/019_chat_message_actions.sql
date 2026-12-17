@@ -1,4 +1,4 @@
--- 019: reply, forward and removal of chat messages. NOT YET RUN on a MySQL/MariaDB server.
+-- 019: reply, forward and removal of chat messages.
 ALTER TABLE chat_messages
     ADD COLUMN reply_to BIGINT UNSIGNED NULL,
     ADD COLUMN forwarded TINYINT NOT NULL DEFAULT 0,

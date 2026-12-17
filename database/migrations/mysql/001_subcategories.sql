@@ -1,6 +1,5 @@
 -- 001: inventory type on categories, subcategories, and the product -> subcategory link.
 -- Additive only: existing categories and products keep working (type = general, no subcategory).
--- NOT YET RUN on a MySQL/MariaDB server.
 
 ALTER TABLE categories
     ADD COLUMN inventory_type VARCHAR(20) NOT NULL DEFAULT 'general' AFTER description;

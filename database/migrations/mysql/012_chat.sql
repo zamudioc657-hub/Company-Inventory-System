@@ -1,4 +1,3 @@
--- NOT YET RUN on a MySQL/MariaDB server.
 -- 012: internal chat. recipient_id NULL = the "Everyone" channel. chat_reads holds how far each user has read
 -- each conversation (peer_id 0 = Everyone).
 CREATE TABLE chat_messages (

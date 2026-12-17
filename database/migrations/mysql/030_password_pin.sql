@@ -1,5 +1,4 @@
 -- 030: a user's own password, sealed so it can be shown back to that user after their 4-digit PIN.
--- NOT YET RUN on a MySQL/MariaDB server.
 CREATE TABLE user_secrets (
     user_id      INT UNSIGNED NOT NULL PRIMARY KEY,
     password_enc VARCHAR(600) NULL,

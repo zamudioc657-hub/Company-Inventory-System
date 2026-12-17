@@ -1,4 +1,4 @@
--- 016: nicknames per conversation. NOT YET RUN on a MySQL/MariaDB server.
+-- 016: nicknames per conversation.
 CREATE TABLE chat_nicknames (
     conv_key VARCHAR(30) NOT NULL,
     user_id  INT UNSIGNED NOT NULL,
