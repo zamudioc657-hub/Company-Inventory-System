@@ -17,6 +17,11 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
+On 2026-12-17, a separate integration check against MariaDB 13.0.2 verified
+the C++ driver, migrations 001–035 on a fresh schema, category CRUD, commit,
+rollback and persistence across two server restarts. Both migration reruns
+applied zero changes. This check is separate from CTest and did not test Oracle MySQL.
+
 The private config/database.ini selects the database. Keep it out of version
 control. For another install, start with config/database.ini.example and provision
 a fully migrated schema separately. The app account has no DDL privileges.

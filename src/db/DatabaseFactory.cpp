@@ -52,7 +52,9 @@ void runScript(Database& db, const std::string& script) {
     std::string stmt;
     bool inQuote = false;
     bool inComment = false;
-    for (size_t i = 0; i < script.size(); ++i) {
+    // Skip a leading UTF-8 BOM before sending SQL to MariaDB.
+    const size_t start = script.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+    for (size_t i = start; i < script.size(); ++i) {
         char c = script[i];
         if (inComment) {
             if (c == '\n') inComment = false;
