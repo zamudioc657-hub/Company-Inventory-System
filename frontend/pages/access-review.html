@@ -1,0 +1,44 @@
+<section class="access-review-page">
+    <div class="page-header">
+        <div>
+            <h2>Access review</h2>
+            <p>Check who has access, what they can do, and when they last signed in.</p>
+        </div>
+        <button id="accessReviewRefresh" type="button" class="secondary">Refresh</button>
+    </div>
+    <div id="accessReviewError" class="error-banner" role="alert" hidden></div>
+    <div class="toolbar">
+        <input id="accessReviewSearch" type="search" placeholder="Search users"
+               aria-label="Search users">
+        <select id="accessReviewRole" aria-label="Filter by role">
+            <option value="">All roles</option>
+            <option value="super_admin">Super Admin</option>
+            <option value="admin">Admin</option>
+            <option value="staff">Staff</option>
+        </select>
+        <select id="accessReviewStatus" aria-label="Filter by account status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+        </select>
+        <label for="accessReviewFrom">Activity from</label>
+        <input id="accessReviewFrom" type="date">
+        <label for="accessReviewTo">Activity to</label>
+        <input id="accessReviewTo" type="date">
+    </div>
+    <div id="accessReviewLoading" class="status-line">Loading access details, one moment...</div>
+    <div class="table-wrap">
+        <table id="accessReviewTable" class="data-table" hidden>
+            <thead><tr><th>User</th><th>Username</th><th>Role</th><th>Effective permissions</th><th>Status</th><th>Created</th></tr></thead>
+            <tbody id="accessReviewRows"></tbody>
+        </table>
+    </div>
+    <section class="card">
+        <h3>Recent sign-in activity</h3>
+        <p class="muted">Activity shown here is limited to authentication events recorded in the audit log.</p>
+        <div class="table-wrap">
+            <table class="data-table"><thead><tr><th>Time</th><th>User</th><th>Event</th></tr></thead>
+                <tbody id="accessReviewEvents"></tbody></table>
+        </div>
+    </section>
+</section>

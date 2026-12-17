@@ -1,0 +1,45 @@
+<section class="system-overview-page">
+    <div class="page-header">
+        <div>
+            <h2>System overview</h2>
+            <p>A summary of accounts, inventory and system status.</p>
+        </div>
+        <button id="overviewRefresh" type="button" class="secondary">Refresh</button>
+    </div>
+    <div id="overviewError" class="error-banner" role="alert" hidden></div>
+    <div id="overviewLoading" class="status-line">Loading the overview, one moment...</div>
+    <div id="overviewContent" hidden>
+        <div class="stats-grid">
+            <article class="stat-card"><h3>Total accounts</h3><p id="userCount">—</p></article>
+            <article class="stat-card"><h3>Active accounts</h3><p id="activeUserCount">—</p></article>
+            <article class="stat-card"><h3>Products</h3><p id="productCount">—</p></article>
+            <article class="stat-card"><h3>Low stock</h3><p id="lowStockCount">—</p></article>
+        </div>
+        <section class="card">
+            <h3>System health</h3>
+            <p id="healthSummary">Not checked</p>
+            <p id="appSummary"></p>
+            <p id="backupSummary">Backup status unavailable</p>
+            <h4>Recent application errors</h4>
+            <ul id="overviewErrors"></ul>
+        </section>
+        <section class="card">
+            <h3>Recent inventory activity</h3>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Time</th><th>Product</th><th>Type</th><th>Quantity</th></tr></thead>
+                    <tbody id="overviewMovementRows"></tbody>
+                </table>
+            </div>
+        </section>
+        <section class="card">
+            <h3>Recent administrative activity</h3>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Previous</th><th>New</th><th>Details</th></tr></thead>
+                    <tbody id="overviewAuditRows"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</section>

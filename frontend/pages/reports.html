@@ -1,0 +1,78 @@
+<section class="reports-page">
+    <div class="page-header no-print">
+        <h2>Reports</h2>
+        <div class="report-actions">
+            <button id="exportReportButton" type="button" class="secondary" disabled>Export CSV</button>
+            <button id="printReportButton" type="button" class="secondary" disabled>Print</button>
+        </div>
+    </div>
+
+    <div id="reportError" class="error-banner no-print" role="alert" hidden></div>
+
+    <form id="reportForm" class="card report-filters no-print" novalidate>
+        <div class="field-row">
+            <div class="field">
+                <label for="reportType">Report</label>
+                <select id="reportType"></select>
+            </div>
+            <div class="field">
+                <label id="reportFromLabel" for="reportFrom">From</label>
+                <input id="reportFrom" type="date">
+            </div>
+            <div class="field">
+                <label id="reportToLabel" for="reportTo">To</label>
+                <input id="reportTo" type="date">
+            </div>
+        </div>
+        <div class="field-row">
+            <div class="field">
+                <label for="reportProduct">Product</label>
+                <select id="reportProduct"><option value="">All products</option></select>
+            </div>
+            <div class="field">
+                <label for="reportCategory">Category</label>
+                <select id="reportCategory"><option value="">All categories</option></select>
+            </div>
+            <div class="field">
+                <label for="reportSupplier">Supplier</label>
+                <select id="reportSupplier"><option value="">All suppliers</option></select>
+            </div>
+        </div>
+        <p id="reportDescription" class="muted"></p>
+        <button type="submit">Run report</button>
+        <button id="clearReportButton" type="button" class="secondary">Clear filters</button>
+    </form>
+
+    <div class="print-only report-print-header">
+        <h2 id="reportPrintTitle"></h2>
+        <p id="reportPrintDetails"></p>
+    </div>
+
+    <div id="reportStatus" class="status-line no-print" role="status" hidden></div>
+    <div id="reportEmpty" class="empty-state" hidden>
+        <p>No records match your filters. Try clearing them.</p>
+    </div>
+
+    <dl id="reportTotals" class="report-totals" hidden></dl>
+
+    <div class="report-scroll">
+        <table id="reportTable" class="data-table" hidden>
+            <thead id="reportHead"></thead>
+            <tbody id="reportRows"></tbody>
+        </table>
+    </div>
+
+    <div id="reportPager" class="report-pager no-print" hidden>
+        <span id="reportRange" class="muted"></span>
+        <label>Rows per page
+            <select id="reportPageSize">
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+            </select>
+        </label>
+        <button id="reportPrevious" type="button" class="secondary">Previous</button>
+        <span id="reportPageNumber"></span>
+        <button id="reportNext" type="button" class="secondary">Next</button>
+    </div>
+</section>

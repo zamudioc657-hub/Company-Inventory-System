@@ -1,0 +1,170 @@
+<section class="products-page">
+    <div class="page-header">
+        <h2>Products</h2>
+        <button id="addProductButton" type="button">Add Product</button>
+    </div>
+
+    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+
+    <div class="toolbar">
+        <input id="searchInput" type="search"
+               placeholder="Search by SKU, name, category or supplier" aria-label="Search products">
+        <label for="filterCategory">Category</label>
+        <select id="filterCategory"><option value="">All categories</option></select>
+        <label for="filterSupplier">Supplier</label>
+        <select id="filterSupplier"><option value="">All suppliers</option></select>
+        <label for="filterStatus">Status</label>
+        <select id="filterStatus">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="">All statuses</option>
+        </select>
+    </div>
+
+    <div id="loading" class="status-line">Loading products, one moment...</div>
+
+    <div id="emptyState" class="empty-state" hidden>
+        <p id="emptyText">No products yet - add your first one to get started.</p>
+    </div>
+
+    <table id="productTable" class="data-table" hidden>
+        <thead>
+            <tr>
+                <th>SKU</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Supplier</th>
+                <th class="num">Price</th>
+                <th class="num">Stock</th>
+                <th class="num">Reorder at</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Updated</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="productRows"></tbody>
+    </table>
+
+    <dialog id="productDialog">
+        <form id="productForm" method="dialog" novalidate>
+            <h2 id="dialogTitle">Add Product</h2>
+
+            <div id="formError" class="error-banner" role="alert" hidden></div>
+
+            <div class="field">
+                <label for="fieldSku">SKU *</label>
+                <input id="fieldSku" type="text" maxlength="50" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="fieldName">Name *</label>
+                <input id="fieldName" type="text" maxlength="150" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="fieldDescription">Description</label>
+                <textarea id="fieldDescription" rows="3"></textarea>
+            </div>
+            <div class="field">
+                <label for="fieldCategory">Category</label>
+                <select id="fieldCategory">
+                    <option value="">(none)</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="fieldSupplier">Supplier</label>
+                <select id="fieldSupplier">
+                    <option value="">(none)</option>
+                </select>
+            </div>
+            <label class="checkbox-field">
+                <input id="fieldIsAmmunition" type="checkbox">
+                This product is ammunition
+            </label>
+            <fieldset id="ammunitionFields" class="field-row" hidden>
+                <legend>Ammunition details</legend>
+                <div class="field">
+                    <label for="fieldManufacturer">Manufacturer *</label>
+                    <input id="fieldManufacturer" type="text" maxlength="150">
+                </div>
+                <div class="field">
+                    <label for="fieldCaliber">Caliber *</label>
+                    <input id="fieldCaliber" type="text" maxlength="50">
+                </div>
+                <div class="field">
+                    <label for="fieldProductType">Product type *</label>
+                    <input id="fieldProductType" type="text" maxlength="100">
+                </div>
+                <div class="field">
+                    <label for="fieldPackagingUnit">Packaging unit *</label>
+                    <input id="fieldPackagingUnit" type="text" maxlength="30"
+                           placeholder="Box, case, etc.">
+                </div>
+                <div class="field">
+                    <label for="fieldUnitsPerPackage">Units per package *</label>
+                    <input id="fieldUnitsPerPackage" type="number" min="1"
+                           step="1" value="1">
+                </div>
+                <div class="field">
+                    <label for="fieldAmmunitionSupplierReference">Supplier reference</label>
+                    <input id="fieldAmmunitionSupplierReference" type="text"
+                           maxlength="100">
+                </div>
+                <div class="field">
+                    <label for="fieldDocumentationReference">Documentation reference</label>
+                    <input id="fieldDocumentationReference" type="text"
+                           maxlength="255">
+                </div>
+                <div class="field">
+                    <label for="fieldStorageLocation">Storage location</label>
+                    <input id="fieldStorageLocation" type="text" maxlength="100">
+                </div>
+                <div class="field">
+                    <label for="fieldRegulatoryClassification">
+                        Regulatory classification
+                    </label>
+                    <input id="fieldRegulatoryClassification" type="text"
+                           maxlength="100">
+                </div>
+                <p class="muted">
+                    Lot numbers are recorded per receipt in stock batch tracking.
+                    On-hand quantities are stored in individual units.
+                </p>
+            </fieldset>
+            <div class="field-row">
+                <div class="field">
+                    <label id="fieldPriceLabel" for="fieldPrice">Unit price *</label>
+                    <input id="fieldPrice" type="text" inputmode="decimal"
+                           placeholder="0.00" autocomplete="off">
+                </div>
+                <div class="field" id="quantityField">
+                    <label for="fieldQuantity">Initial stock</label>
+                    <input id="fieldQuantity" type="number" min="0" step="1" value="0">
+                </div>
+                <div class="field">
+                    <label for="fieldReorder">Reorder level</label>
+                    <input id="fieldReorder" type="number" min="0" step="1" value="0">
+                </div>
+            </div>
+
+            <div class="dialog-actions">
+                <button id="cancelButton" type="button" class="secondary">Cancel</button>
+                <button id="saveButton" type="submit">Save</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="recordDetailsDialog">
+        <h2>Business record details</h2>
+        <div id="recordDetailsError" class="error-banner" role="alert" hidden></div>
+        <dl id="recordDetailsList" class="supplier-details"></dl>
+        <h3>Recent stock / transaction history (up to 200)</h3>
+        <div class="report-scroll">
+            <table class="data-table">
+                <thead><tr><th>Date</th><th>Type</th><th>Change</th><th>Reference</th><th>Notes</th></tr></thead>
+                <tbody id="recordHistoryRows"></tbody>
+            </table>
+        </div>
+        <div class="dialog-actions">
+            <button id="closeRecordDetails" type="button" class="secondary">Close</button>
+        </div>
+    </dialog>
+</section>

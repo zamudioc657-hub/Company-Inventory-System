@@ -1,0 +1,19 @@
+<section class="system-settings-page">
+    <div class="page-header">
+        <div>
+            <h2>General settings</h2>
+            <p>Choose the company name shown in the application.</p>
+        </div>
+    </div>
+
+    <div id="settingsError" class="error-banner" role="alert" hidden></div>
+    <div id="settingsStatus" class="status-line" role="status" hidden></div>
+
+    <form id="settingsForm" class="card">
+        <label for="companyName">Company display name</label>
+        <input id="companyName" name="companyName" type="text"
+               maxlength="100" required autocomplete="organization">
+        <p class="muted">This name is saved for the current Windows user.</p>
+        <button id="settingsSave" type="submit">Save settings</button>
+    </form>
+</section>

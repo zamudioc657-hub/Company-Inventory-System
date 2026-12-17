@@ -1,0 +1,137 @@
+<section class="stock-movements-page">
+    <div class="page-header">
+        <h2>Stock movements</h2>
+        <button id="refreshMovementsButton" type="button"
+                class="secondary">Refresh</button>
+    </div>
+
+    <div id="movementError" class="error-banner" role="alert" hidden></div>
+
+    <section class="card movement-entry">
+        <h3>Record movement</h3>
+        <p id="customerIssueContext" class="notice" role="status" hidden></p>
+        <form id="movementForm" novalidate>
+            <div class="field-row">
+                <div class="field">
+                    <label for="movementProduct">Product *</label>
+                    <select id="movementProduct" required>
+                        <option value="">Select a product</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="movementType">Movement type *</label>
+                    <select id="movementType">
+                        <option value="IN">Stock in</option>
+                        <option value="OUT">Stock out</option>
+                        <option value="ADJUSTMENT">Set stock count</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label id="movementQuantityLabel" for="movementQuantity">
+                        Quantity *
+                    </label>
+                    <input id="movementQuantity" type="number" min="0"
+                           step="1" value="1">
+                </div>
+                <div class="field" id="movementQuantityUnitField" hidden>
+                    <label for="movementQuantityUnit">Count as *</label>
+                    <select id="movementQuantityUnit">
+                        <option value="units">Individual units</option>
+                        <option value="packages">Packages</option>
+                    </select>
+                </div>
+            </div>
+            <p id="movementQuantityHint" class="muted">
+                How many units came in?
+            </p>
+            <div class="field-row">
+                <div class="field">
+                    <label for="movementReference">Reference number</label>
+                    <input id="movementReference" type="text" maxlength="100">
+                </div>
+                <div class="field">
+                    <label for="movementNotes">Notes</label>
+                    <input id="movementNotes" type="text" maxlength="500">
+                </div>
+            </div>
+            <label class="checkbox-field">
+                <input id="trackMovementBatch" type="checkbox">
+                Track this receipt as an expiring batch
+            </label>
+            <fieldset id="movementBatchFields" class="field-row" hidden>
+                <legend>Batch details</legend>
+                <div class="field">
+                    <label id="movementBatchNumberLabel" for="movementBatchNumber">
+                        Batch number *
+                    </label>
+                    <input id="movementBatchNumber" type="text" maxlength="100">
+                </div>
+                <div class="field">
+                    <label for="movementManufacturingDate">Manufacturing date</label>
+                    <input id="movementManufacturingDate" type="date">
+                </div>
+                <div class="field">
+                    <label for="movementExpirationDate">Expiration date</label>
+                    <input id="movementExpirationDate" type="date">
+                </div>
+                <div class="field">
+                    <label for="movementSupplierReference">Supplier reference</label>
+                    <input id="movementSupplierReference" type="text" maxlength="100">
+                </div>
+            </fieldset>
+            <button id="submitMovementButton" type="submit">
+                Record movement
+            </button>
+        </form>
+    </section>
+
+    <div class="page-header movement-history-header">
+        <h3>Movement history</h3>
+        <select id="historyProduct" aria-label="Filter movement history by product">
+            <option value="">All products (recent 200)</option>
+        </select>
+    </div>
+    <div id="movementLoading" class="status-line">Loading movements...</div>
+    <div id="movementEmpty" class="empty-state" hidden>
+        <p id="movementEmptyText">No stock movements found.</p>
+    </div>
+    <table id="movementTable" class="data-table" hidden>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Product</th>
+                <th>Type</th>
+                <th class="num">Stock change</th>
+                <th>Batch allocation (FEFO)</th>
+                <th>Reference</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody id="movementRows"></tbody>
+    </table>
+
+    <div class="page-header">
+        <h3>Remaining batch inventory</h3>
+    </div>
+    <div id="batchLoading" class="status-line">Loading batches...</div>
+    <div id="batchEmpty" class="empty-state" hidden>
+        <p>No batch-tracked stock remains for this selection.</p>
+    </div>
+    <div class="report-scroll">
+        <table id="batchTable" class="data-table" hidden>
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Batch</th>
+                    <th>Manufactured</th>
+                    <th>Expires</th>
+                    <th class="num">Received</th>
+                    <th class="num">Remaining</th>
+                    <th>Supplier reference</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="batchRows"></tbody>
+        </table>
+    </div>
+</section>

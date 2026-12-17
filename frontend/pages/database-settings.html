@@ -1,0 +1,20 @@
+<section class="database-settings-page">
+    <div class="page-header">
+        <div><h2>Database settings</h2><p>A read-only look at the database connection. Passwords and connection details are never shown here.</p></div>
+        <button id="databaseCheck" type="button" class="secondary">Test connection</button>
+    </div>
+    <div id="databaseError" class="error-banner" role="alert" hidden></div>
+    <div id="databaseLoading" class="status-line">Checking the database, one moment...</div>
+    <section id="databaseDetails" class="card" hidden>
+        <dl>
+            <dt>Connection</dt><dd id="databaseStatus">Connected</dd>
+            <dt>Database</dt><dd id="databaseName"></dd>
+            <dt>Server version</dt><dd id="databaseVersion"></dd>
+            <dt>Tables</dt><dd id="databaseTables"></dd>
+            <dt>Checked</dt><dd id="databaseChecked"></dd>
+            <dt>Application</dt><dd id="applicationStatus"></dd>
+        </dl>
+        <h3>Recent application errors</h3>
+        <ul id="databaseErrors"></ul>
+    </section>
+</section>

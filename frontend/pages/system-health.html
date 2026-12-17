@@ -1,0 +1,35 @@
+<section class="system-admin-page">
+    <div class="page-header">
+        <div>
+            <h2>System health</h2>
+            <p>See whether the database and application are running well.</p>
+        </div>
+        <button id="healthRefresh" type="button" class="secondary">Check now</button>
+    </div>
+
+    <div id="healthError" class="error-banner" role="alert" hidden></div>
+    <div id="healthLoading" class="status-line">Checking the database, one moment...</div>
+    <section id="healthDetails" class="card" hidden>
+        <h3>Database health</h3>
+        <dl>
+            <dt>Status</dt>
+            <dd id="healthStatus">Connected</dd>
+            <dt>Database</dt>
+            <dd id="healthDatabase"></dd>
+            <dt>Server version</dt>
+            <dd id="healthVersion"></dd>
+            <dt>Tables</dt>
+            <dd id="healthTableCount"></dd>
+            <dt>Checked</dt>
+            <dd id="healthCheckedAt"></dd>
+        </dl>
+    </section>
+
+    <section class="card">
+        <h3>Application logs</h3>
+        <p>Diagnostic events are written to
+            <code>%LOCALAPPDATA%\Company Inventory System\Logs\application.log</code>.
+            Log files rotate at 2 MB and retain up to three older files.
+            Request contents, credentials, and passwords are not logged.</p>
+    </section>
+</section>

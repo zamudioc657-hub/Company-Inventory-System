@@ -1,0 +1,54 @@
+<section class="assigned-records-page">
+    <div class="page-header">
+        <div>
+            <h2>Assigned records</h2>
+            <p class="muted">Everything assigned to you, newest first.</p>
+        </div>
+        <button id="assignedRefresh" type="button" class="secondary">Refresh</button>
+    </div>
+
+    <div id="assignedError" class="error-banner" role="alert" hidden></div>
+
+    <div class="toolbar">
+        <label for="assignedStatus">Status</label>
+        <select id="assignedStatus">
+            <option value="">All</option>
+            <option value="OPEN">Open (pending and in progress)</option>
+            <option value="PENDING">Pending</option>
+            <option value="IN_PROGRESS">In progress</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+        </select>
+    </div>
+
+    <div id="assignedStatusLine" class="status-line" role="status" hidden></div>
+    <div id="assignedEmpty" class="empty-state" hidden>
+        <p>No assignments match this filter. Try choosing a different status.</p>
+    </div>
+
+    <div class="report-scroll">
+        <table id="assignedTable" class="data-table" hidden>
+            <thead>
+                <tr>
+                    <th>Assignment ID</th>
+                    <th>Record</th>
+                    <th>Assigned date</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="assignedRows"></tbody>
+        </table>
+    </div>
+
+    <dialog id="assignedDialog" aria-labelledby="assignedDialogTitle">
+        <h2 id="assignedDialogTitle">Assignment details</h2>
+        <div id="assignedDialogError" class="error-banner" role="alert" hidden></div>
+        <dl id="assignedDetails" class="supplier-details"></dl>
+        <div class="dialog-actions">
+            <button id="assignedOpenTask" type="button" hidden>Go to task</button>
+            <button id="assignedCloseDialog" type="button" class="secondary">Close</button>
+        </div>
+    </dialog>
+</section>

@@ -1,0 +1,58 @@
+<section class="categories-page">
+    <div class="page-header">
+        <h2>Categories</h2>
+        <button id="addCategoryButton" type="button">Add Category</button>
+    </div>
+
+    <div id="categoryError" class="error-banner" role="alert" hidden></div>
+
+    <div class="toolbar">
+        <input id="categorySearch" type="search"
+               placeholder="Search by name or description"
+               aria-label="Search categories">
+        <label>
+            <input id="includeInactive" type="checkbox" checked>
+            Include inactive
+        </label>
+    </div>
+
+    <div id="categoryLoading" class="status-line">Loading categories, one moment...</div>
+    <div id="categoryEmpty" class="empty-state" hidden>
+        <p id="categoryEmptyText">No categories found.</p>
+    </div>
+
+    <table id="categoryTable" class="data-table" hidden>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th class="num">Products</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="categoryRows"></tbody>
+    </table>
+
+    <dialog id="categoryDialog">
+        <form id="categoryForm" method="dialog" novalidate>
+            <h2 id="categoryDialogTitle">Add Category</h2>
+            <div id="categoryFormError" class="error-banner"
+                 role="alert" hidden></div>
+            <div class="field">
+                <label for="categoryName">Name *</label>
+                <input id="categoryName" type="text" maxlength="100"
+                       autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="categoryDescription">Description</label>
+                <textarea id="categoryDescription" rows="3"></textarea>
+            </div>
+            <div class="dialog-actions">
+                <button id="cancelCategoryButton" type="button"
+                        class="secondary">Cancel</button>
+                <button id="saveCategoryButton" type="submit">Save</button>
+            </div>
+        </form>
+    </dialog>
+</section>

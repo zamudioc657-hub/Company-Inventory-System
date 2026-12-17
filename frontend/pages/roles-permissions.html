@@ -1,0 +1,38 @@
+<section class="roles-permissions-page">
+    <div class="page-header">
+        <div>
+            <h2>Roles &amp; permissions</h2>
+            <p class="muted">Choose what Admin and Staff users are allowed to do.</p>
+        </div>
+    </div>
+    <div id="rolePermissionsError" class="error-banner" role="alert" hidden></div>
+
+    <fieldset id="permissionRole" class="role-picker">
+        <legend>Which role do you want to change?</legend>
+        <label class="role-option">
+            <input type="radio" name="permissionRole" value="admin" checked>
+            <span>
+                <strong>Admin</strong>
+                <span class="muted">Manages inventory and Staff accounts</span>
+            </span>
+        </label>
+        <label class="role-option">
+            <input type="radio" name="permissionRole" value="staff">
+            <span>
+                <strong>Staff</strong>
+                <span class="muted">Works through assigned tasks</span>
+            </span>
+        </label>
+    </fieldset>
+
+    <form id="rolePermissionsForm">
+        <p id="rolePermissionsSummary" class="muted">Loading permissions...</p>
+        <div id="rolePermissionList" class="permission-grid"></div>
+        <p class="muted">Super Admin always has its full set of permissions, so administrators can't be locked out. Role management, system health and backups stay with Super Admin.</p>
+        <div class="permission-savebar">
+            <span id="rolePermissionsStatus" role="status"></span>
+            <button id="rolePermissionsReset" type="button" class="secondary" disabled>Discard changes</button>
+            <button id="rolePermissionsSave" type="submit" disabled>Save changes</button>
+        </div>
+    </form>
+</section>
