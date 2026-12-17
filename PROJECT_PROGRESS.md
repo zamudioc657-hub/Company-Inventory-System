@@ -236,3 +236,9 @@ Open findings: shared /uploads/ files have no session check, including profile i
 ### 2026-12-17 — Clean build and HTTP authentication check
 
 Fresh MinGW build with EPFR_WITH_MYSQL=ON passed. CTest passed 1/1 (830 checks, zero failures), and Node notification tests passed 2/2. A disposable loopback MariaDB 13.0.2 instance recorded 35 migrations. With a fictional staff user, login without X-EPFR returned 403. With the web client's header, /api/me, login, /api/me, logout and reuse of the old cookie returned 401, 200, 200, 200 and 401 respectively. Verified last_login in SQL. Used a privileged test account with TLS disabled. No production data, restricted DB account, browser, Oracle MySQL or full endpoint coverage tested. Clarified baseline risk in README. No application or schema changes.
+
+### 2026-12-17 - Administrative demo data expansion
+
+Default local SQLite only. Reused existing demo supplier and category records. Direct inserts into 14 tables added 18 customers (6 members, 6 regulars, 6 new walk-ins, one inactive per group), 18 office products with 15 initial stock movements, 4 services, and 2 disabled fictional staff profiles with private demo group messages, membership, pin, preferences, read state, nickname, hidden message and notifications. No usable login created. Direct SQL bypassed API validation and audit hooks.
+
+Isolated in-memory SQLite test with fictional dependencies and demo transaction both passed integrity, foreign key and stock reconciliation checks. Read-only reopen verified customer groups, products, movements, services and messages, integrity OK and no FK violations. No browser, running server or MariaDB verification. Excluded regulated equipment, rentals and related transactions. No changes to existing accounts, access rules, settings, migrations, audit/history, recycle bin or file-backed uploads. Local database is git-ignored.
