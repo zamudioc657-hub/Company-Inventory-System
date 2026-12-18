@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
@@ -94,4 +95,5 @@ private:
     std::vector<ChatMessage> select(const std::string& where, const Params& params, const std::string& order);
     std::vector<std::string> imagesOf(long long messageId);
     Database& db_;
+    std::map<long long, std::chrono::steady_clock::time_point> lastTouch_;
 };

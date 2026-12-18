@@ -1,10 +1,36 @@
 #include "ApiContext.h"
 
 #include "../core/Errors.h"
+#include "../services/Validation.h"
 
 namespace {
 CustomerView summaryFor(const AuthUser& user) {
     return user.can("members.manage") ? CustomerView::ManagerSummary : CustomerView::Summary;
+}
+
+CustomerList listOptions(const HttpRequest& req, const AuthUser& user) {
+    CustomerList options;
+    options.view = summaryFor(user);
+    const auto query = util::parseQuery(req.query);
+    if (query.count("page") || query.count("page_size")) {
+        options.page = validate::unsignedDecimal(req.queryValue("page", "1"), "page");
+        options.size = validate::unsignedDecimal(req.queryValue("page_size", "15"), "page size");
+        if (!options.page || !options.size || options.size > 100)
+            throw badRequest("Page must be positive and page size must be between 1 and 100.");
+    }
+    return options;
+}
+
+Json listResponse(const char* key, const std::vector<Member>& rows, const CustomerList& options) {
+    Json arr = Json::array(), result = Json::object();
+    for (const auto& m : rows) arr.push(toJson(m, options.view));
+    result[key] = arr;
+    if (options.size) {
+        result["page"] = options.page;
+        result["page_size"] = options.size;
+        result["total"] = options.total;
+    }
+    return result;
 }
 
 void checkCustomerAccess(const Member& member, const AuthUser& user) {
@@ -22,15 +48,13 @@ Json privateProfile(ApiContext& c, const AuthUser& user, const Member& member) {
 void registerMemberRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "GET", "/api/members", "members.view",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               Json arr = Json::array();
+               auto options = listOptions(req, user);
                // type: members (default), "walkin" or "all"; walk-ins are the counter's business, so they need sales.create
                std::string type = req.queryValue("type", "member");
                if (type != "member" && !user.can("sales.create")) throw forbidden("You do not have permission to see walk-in customers.");
-               for (const auto& m : c.memberService.list(req.queryValue("search"), req.queryValue("status"), type == "all" ? "" : type))
-                   arr.push(toJson(m, summaryFor(user)));
-               Json j = Json::object();
-               j["members"] = arr;
-               res.json(j);
+               auto rows = c.memberService.list(req.queryValue("search"), req.queryValue("status"),
+                                                type == "all" ? "" : type, &options);
+               res.json(listResponse("members", rows, options));
            });
 
     // Editing needs the original values, never the masked list fields.
@@ -85,12 +109,10 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
     // Walk-in customers are registered at the counter, so selling staff may list and add them.
     addApi(router, ctx, "GET", "/api/walkins", "sales.create",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               Json arr = Json::array();
-               for (const auto& m : c.memberService.walkins(req.queryValue("search"), req.queryValue("status"), req.queryValue("kind", "all")))
-                   arr.push(toJson(m, summaryFor(user)));
-               Json j = Json::object();
-               j["walkins"] = arr;
-               res.json(j);
+               auto options = listOptions(req, user);
+               auto rows = c.memberService.walkins(req.queryValue("search"), req.queryValue("status"),
+                                                   req.queryValue("kind", "all"), &options);
+               res.json(listResponse("walkins", rows, options));
            });
 
     addApi(router, ctx, "POST", "/api/walkins", "sales.create",

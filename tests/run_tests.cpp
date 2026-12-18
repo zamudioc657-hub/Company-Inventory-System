@@ -351,6 +351,8 @@ static void testAdminValidation(Fixture& f, const AuthUser& root, const AuthUser
     invalid(send("GET", "/api/members/+1"));
     invalid(send("GET", "/api/members", "", "status=typo"));
     invalid(send("GET", "/api/walkins", "", "kind=typo"));
+    for (auto query : {"page=0", "page=bad", "page_size=101", "page_size=0", "page=-1"})
+        invalid(send("GET", "/api/members", "", query));
     invalid(send("GET", "/api/suppliers", "", "status=typo"));
     for (auto query : {"with=bad", "with=--1", "with=-0", "after=-1", "after=1%00junk"})
         invalid(send("GET", "/api/chat/messages", "", query));
@@ -387,6 +389,34 @@ static void testCustomerPrivacy(const AuthUser& staff, const AuthUser& admin) {
         CHECK(res.body.find("****") != std::string::npos && res.body.find("id_number") == std::string::npos);
         CHECK(res.body.find("PRIVATE-") == std::string::npos && res.body.find("private@example.test") == std::string::npos);
     }
+    auto page = [&](long long actor, std::string url, std::string query) {
+        auto res = send(actor, url, query);
+        CHECK(res.status == 200 && res.body.find("PRIVATE-") == std::string::npos);
+        return Json::parse(res.body);
+    };
+    for (int i = 1; i <= 3; ++i)
+        f.db->execute("INSERT INTO members(member_no,full_name,created_at,updated_at) "
+                      "VALUES (?, 'Fictional Same Name', datetime('now'), datetime('now'))",
+                      {"PAGE-" + std::to_string(i)});
+    auto all = page(staff.id, "/api/members", "");
+    CHECK(!all.has("page") && all.at("members").size() > 2);
+    for (int i = 1; i <= 2; ++i) {
+        auto result = page(staff.id, "/api/members", "page_size=1&page=" + std::to_string(i));
+        CHECK(result.at("total").integer() == (long long)all.at("members").size());
+        CHECK(result.at("page").integer() == i && result.at("members").size() == 1);
+        CHECK(result.at("members").at(size_t{0}).dump() == all.at("members").at(i - 1).dump());
+        CHECK(!result.at("members").at(size_t{0}).has("total_spent"));
+    }
+    auto manager = page(admin.id, "/api/members", "page_size=1");
+    CHECK(manager.at("members").at(size_t{0}).has("total_spent"));
+    auto combined = page(staff.id, "/api/members", "type=all&search=Fictional%20Privacy&page=1");
+    CHECK(combined.at("page_size").integer() == 15 && combined.at("total").integer() == 1);
+    CHECK(combined.at("members").at(size_t{0}).at("id").integer() == id);
+    auto filtered = page(staff.id, "/api/walkins", "search=Fictional%20Privacy&kind=new&page=999&page_size=1");
+    CHECK(filtered.at("page").integer() == 1 && filtered.at("total").integer() == 1);
+    CHECK(filtered.at("walkins").at(size_t{0}).at("id_masked").str() == "****");
+    auto empty = page(staff.id, "/api/walkins", "search=Fictional%20Privacy&kind=regular&page=1");
+    CHECK(empty.at("total").integer() == 0 && empty.at("walkins").size() == 0);
     CHECK(send(staff.id, path + "/edit").status == 403);
     for (auto url : {path, path + "/edit"}) {
         auto res = send(admin.id, url);
@@ -1658,6 +1688,9 @@ static void testNotificationsAndProfiles(Fixture& f) {
 
     repo.touch(staff.id, util::nowTimestamp());
     CHECK(chat.profile(staff.id).online);
+    auto lastSeen = chat.profile(staff.id).lastSeen;
+    repo.touch(staff.id, "2000-01-01 00:00:00");
+    CHECK(chat.profile(staff.id).lastSeen == lastSeen);
     repo.signedOut(staff.id, util::nowTimestamp());
     CHECK(!chat.profile(staff.id).online && !chat.profile(staff.id).lastSeen.empty());
     repo.touch(staff.id, "2000-01-01 00:00:00");

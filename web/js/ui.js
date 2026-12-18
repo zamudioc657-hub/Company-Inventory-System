@@ -388,8 +388,10 @@ function wholeList(table) {
   return table;
 }
 
-function listDocument(title, shown, action) {
-  const section = documentTable(wholeList(shown), { namedOnly: true });
+async function listDocument(title, shown, action) {
+  let table;
+  try { table = await wholeList(shown); } catch (e) { toast(e.message, 'bad'); return; }
+  const section = documentTable(table, { namedOnly: true });
   if (action === 'pdf' && (!section.columns.length || section.columns.length > 12 || section.rows.length + section.totals.length > 3000)) {
     toast('Export PDF supports up to 12 columns and 3,000 rows.', 'bad');
     return;
@@ -400,8 +402,9 @@ function listDocument(title, shown, action) {
 }
 
 // A list in a window of its own, with Export PDF and Print. Used for any list title that is clicked.
-export function listPopup(title, table) {
-  const copy = wholeList(table).cloneNode(true);
+export async function listPopup(title, table) {
+  let copy;
+  try { copy = (await wholeList(table)).cloneNode(true); } catch (e) { toast(e.message, 'bad'); return; }
   $$('.actions', copy).forEach((c) => { c.textContent = ''; });
   const popup = openModal({
     title, size: 'xwide', body: html`<div class="table-wrap popup-list"></div>`,
@@ -563,6 +566,62 @@ export function paginate(box, rows, drawTable, perPage = 10, alwaysShow = false)
 // Any table.list can be sorted by pressing a column heading (a second press reverses it), and a list
 // that is not already paged by paginate() shows 15 rows at a time.
 const AUTO_PER_PAGE = 15;
+
+// Ordinary navigation only downloads one page. Existing column sorts and documents
+// need the complete filtered set, so fetch it on demand using the same summary API.
+export function serverList(box, url, key, filters, drawTable, onPage) {
+  let version = 0;
+  let page = 1;
+  let sorted = null;
+  const tableOf = (rows) => {
+    const holder = document.createElement('div');
+    mount(holder, drawTable(rows));
+    return $('table', holder);
+  };
+  const allRows = async (query) => (await get(url, query))[key];
+  function show(rows, total, query) {
+    onPage(rows, total);
+    const pages = Math.ceil(total / AUTO_PER_PAGE);
+    mount(box, html`${drawTable(rows)}${pagerMarkup(page, pages, AUTO_PER_PAGE, total)}`);
+    const complete = async () => sorted || (total === rows.length ? rows : await allRows(query));
+    box.fullTable = async () => tableOf(await complete());
+    box.sortBy = async (col, dir) => {
+      const current = ++version;
+      try {
+        const all = await complete();
+        if (current !== version || !all.length) return;
+        const order = sortedOrder($$('tbody tr', tableOf(all)), col, dir);
+        sorted = order.map((i) => all[i]);
+        box.sortState = { col, dir };
+        page = 1;
+        show(sorted.slice(0, AUTO_PER_PAGE), sorted.length, query);
+      } catch (e) { if (current === version) toast(e.message, 'bad'); }
+    };
+  }
+  async function fetchPage(target) {
+    const current = ++version;
+    const query = { ...filters };
+    try {
+      const result = await get(url, { ...query, page: target, page_size: AUTO_PER_PAGE });
+      if (current !== version) return;
+      sorted = null;
+      box.sortState = null;
+      page = result.page;
+      show(result[key], result.total, query);
+    } catch (e) { if (current === version) toast(e.message, 'bad'); }
+  }
+  box.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-page]');
+    if (!button) return;
+    const target = Number(button.dataset.page);
+    if (!sorted) return fetchPage(target);
+    ++version;
+    page = target;
+    show(sorted.slice((page - 1) * AUTO_PER_PAGE, page * AUTO_PER_PAGE), sorted.length, { ...filters });
+  });
+  // Form callbacks may supply a saved object. Always reload from the first page.
+  return () => fetchPage(1);
+}
 const NUMBER = /^[^\d\-+.]{0,3}-?[\d,]*\.?\d+\s?%?$/;
 
 function sortKey(td) {

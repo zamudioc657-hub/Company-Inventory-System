@@ -5,14 +5,20 @@
 #include "UploadService.h"
 #include "Validation.h"
 
-std::vector<Member> MemberService::list(const std::string& search, const std::string& status, const std::string& type) {
+std::vector<Member> MemberService::list(const std::string& search, const std::string& status, const std::string& type,
+                                        CustomerList* options) {
     validate::statusFilter(status);
     if (!type.empty() && type != "member" && type != "walkin") throw badRequest("Invalid customer type.");
-    return members_.list(util::trim(search), status, type);
+    return members_.list(util::trim(search), status, type, options);
 }
 
-std::vector<Member> MemberService::walkins(const std::string& search, const std::string& status, const std::string& kind) {
+std::vector<Member> MemberService::walkins(const std::string& search, const std::string& status, const std::string& kind,
+                                           CustomerList* options) {
     if (kind != "all" && kind != "new" && kind != "regular") throw badRequest("Invalid walk-in filter.");
+    if (options) {
+        options->kind = kind;
+        return list(search, status, "walkin", options);
+    }
     std::vector<Member> out;
     for (const auto& m : list(search, status, "walkin"))
         if (kind == "regular" ? m.regular() : kind == "new" ? !m.regular() : true) out.push_back(m);

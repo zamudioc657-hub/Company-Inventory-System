@@ -58,6 +58,7 @@ struct Member {
     std::string idType, idNumber, ltapNo, ltoNo, firearmValidity, firearmLicenseNo;
     long long transactionCount = 0;  // completed transactions
     long long spentCents = 0;        // completed transactions only
+    bool hasIdNumber = false;  // summaries only need presence, never the number
     bool regularFlag = false;  // registered as a regular customer by staff, before any transactions
     // a walk-in who was registered as regular, or who has completed two transactions (counted from the sales)
     static const long long kRegularAfter = 2;

@@ -4,7 +4,7 @@ import { html, raw, mount, $, num, money, dateOnly, dateTime, debounce } from '.
 import { icon } from '../icons.js';
 import { rentalTable, registerEquipmentForm, ltopfCell, trashButton, EQUIPMENT_TYPES } from './rentals.js';
 import { walkinForm, customerRequiredFields, changeTypeForm, canChangeType, typeOf, render as renderWalkins } from './walkins.js';
-import { formModal, confirmDelete, toast, zoomable, backButton } from '../ui.js';
+import { serverList, formModal, confirmDelete, toast, zoomable, backButton } from '../ui.js';
 
 const avatar = (m, big = false) => (m.photo
   ? zoomable(m.photo, m.full_name, big ? 'thumb avatar-big' : 'thumb', big ? 'big' : 'small')
@@ -50,10 +50,7 @@ async function renderList(container, manage, all = false) {
     </div>
     <div class="card flush"><div class="card-body table-wrap" id="mem-table"></div></div>`);
 
-  async function load() {
-    list = (await get('/api/members', filters)).members;
-    $('#mem-count', container).textContent = `${list.length} ${all ? 'customers' : 'members'}`;
-    mount($('#mem-table', container), list.length ? html`
+  const drawTable = (list) => list.length ? html`
       <table class="list">
         <thead><tr><th></th><th>${all ? 'Number' : 'Member no.'}</th><th>Name</th>${all ? html`<th>Type</th>` : ''}<th>Contact number</th>${manage ? html`<th class="num">Transactions</th><th class="num">Total spent</th>` : ''}<th>Joined</th><th>Status</th><th></th></tr></thead>
         <tbody>${list.map((m) => html`
@@ -73,8 +70,11 @@ async function renderList(container, manage, all = false) {
                 <button class="btn btn-sm btn-icon btn-danger" data-act="delete" title="Delete">${raw(icon('trash'))}</button>` : ''}
             </td>
           </tr>`)}</tbody>
-      </table>` : html`<div class="empty">No ${all ? 'customers' : 'members'} found.</div>`);
-  }
+      </table>` : html`<div class="empty">No ${all ? 'customers' : 'members'} found.</div>`;
+  const load = serverList($('#mem-table', container), '/api/members', 'members', filters, drawTable, (rows, total) => {
+    list = rows;
+    $('#mem-count', container).textContent = `${total} ${all ? 'customers' : 'members'}`;
+  });
 
   $('#mem-table', container).addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]');

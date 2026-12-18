@@ -1,6 +1,7 @@
 #include "MemberRepository.h"
 
 #include <cstdio>
+#include <algorithm>
 
 #include "RecycleBin.h"
 
@@ -23,6 +24,7 @@ Member memberFrom(const Row& r) {
     m.customerType = r.str("customer_type");
     m.idType = r.str("id_type");
     m.idNumber = r.str("id_number");
+    m.hasIdNumber = r.i64("has_id") != 0;
     m.ltapNo = r.str("ltap_no");
     m.ltoNo = r.str("lto_no");
     m.firearmValidity = r.str("firearm_validity");
@@ -31,17 +33,18 @@ Member memberFrom(const Row& r) {
     return m;
 }
 
-const char* kMemberSelect =
+const std::string completedCount = "(SELECT COUNT(*) FROM sales s WHERE s.member_id = m.id AND s.status = 'completed')";
+const std::string completedSpend = "(SELECT COALESCE(SUM(s.total_amount), 0) FROM sales s WHERE s.member_id = m.id AND s.status = 'completed')";
+const std::string kMemberSelect =
     "SELECT m.id, m.member_no, m.full_name, m.phone, m.email, m.photo, m.notes, m.status, m.created_at, m.updated_at, "
     "m.customer_type, m.id_type, m.id_number, m.ltap_no, m.lto_no, m.firearm_validity, m.firearm_license_no, m.regular_flag, "
-    "(SELECT COUNT(*) FROM sales s WHERE s.member_id = m.id AND s.status = 'completed') AS transaction_count, "
-    "(SELECT COALESCE(SUM(s.total_amount), 0) FROM sales s WHERE s.member_id = m.id AND s.status = 'completed') AS spent "
-    "FROM members m ";
+    + completedCount + " AS transaction_count, " + completedSpend + " AS spent FROM members m ";
 
 }  // namespace
 
-std::vector<Member> MemberRepository::list(const std::string& search, const std::string& status, const std::string& type) {
-    std::string sql = std::string(kMemberSelect) + "WHERE 1 = 1 ";
+std::vector<Member> MemberRepository::list(const std::string& search, const std::string& status, const std::string& type,
+                                           CustomerList* options) {
+    std::string sql = "WHERE 1 = 1 ";
     Params p;
     if (!type.empty()) {
         sql += "AND m.customer_type = ? ";
@@ -56,7 +59,38 @@ std::vector<Member> MemberRepository::list(const std::string& search, const std:
         sql += "AND m.status = ? ";
         p.push_back(status);
     }
-    sql += "ORDER BY m.full_name, m.id";
+    std::string select = kMemberSelect;
+    if (options) {
+        select = "SELECT m.id, m.member_no, m.full_name, m.phone, m.photo, m.status, m.created_at, "
+                 "m.customer_type, m.regular_flag, CASE WHEN COALESCE(m.id_number,'') <> '' THEN 1 ELSE 0 END AS has_id";
+        const bool totals = options->view == CustomerView::ManagerSummary;
+        if (totals || type == "walkin") {
+            select += ", " + completedCount + " AS transaction_count";
+        } else if (type.empty()) {
+            // Staff only need the count to classify walk-ins on the All tab.
+            select += ", CASE WHEN m.customer_type = 'walkin' THEN " + completedCount +
+                      " ELSE 0 END AS transaction_count";
+        }
+        if (totals) select += ", " + completedSpend + " AS spent";
+        select += " FROM members m ";
+        // Apply regular/new classification before counting and paging.
+        if (options->kind != "all") {
+            sql += options->kind == "new" ? "AND NOT " : "AND ";
+            sql += "(m.regular_flag <> 0 OR " + completedCount + " >= ?) ";
+            p.push_back(Member::kRegularAfter);
+        }
+        if (options->size) {
+            options->total = db_.scalarInt("SELECT COUNT(*) AS v FROM members m " + sql, p);
+            const auto last = 1 + std::max(0LL, options->total - 1) / options->size;
+            options->page = std::min(options->page, last);
+        }
+    }
+    sql = select + sql + "ORDER BY m.full_name, m.id";
+    if (options && options->size) {
+        // Only validated integers are formatted (MariaDB LIMIT requires numeric syntax).
+        sql += " LIMIT " + std::to_string(options->size) + " OFFSET " +
+               std::to_string((options->page - 1) * options->size);
+    }
     std::vector<Member> out;
     for (const auto& r : db_.query(sql, p)) out.push_back(memberFrom(r));
     return out;

@@ -3,7 +3,7 @@ import { get, post, put } from '../api.js';
 import { app } from '../state.js';
 import { html, raw, mount, $, $$, dateOnly, debounce } from '../util.js';
 import { icon } from '../icons.js';
-import { formModal, confirmDialog, toast, zoomable, pinField } from '../ui.js';
+import { serverList, formModal, confirmDialog, toast, zoomable, pinField } from '../ui.js';
 import { wirePhoto, deleteMember, editCustomer } from './members.js';
 
 export const ID_TYPES = ['National ID (PhilSys)', 'PhilHealth', 'Pag-IBIG', "Driver's License", 'Passport', 'UMID / SSS', "Voter's ID", 'Other'];
@@ -124,7 +124,7 @@ export function changeTypeForm(c, onDone) {
 }
 export async function render(container, regulars = false) {
   const manage = app.can('members.manage');
-  const filters = { search: '' };
+  const filters = { search: '', kind: regulars ? 'regular' : 'new' };
   let list = [];
 
   mount(container, html`
@@ -137,10 +137,7 @@ export async function render(container, regulars = false) {
     <div class="filters"><div class="searchbox grow">${raw(icon('search'))}<input type="text" id="w-search" placeholder="Search by name, number or contact number..."></div></div>
     <div class="card flush"><div class="card-body table-wrap" id="w-table"></div></div>`);
 
-  async function load() {
-    list = (await get('/api/walkins', { ...filters, kind: regulars ? 'regular' : 'new' })).walkins;
-    $('#w-count', container).textContent = `${list.length} ${regulars ? 'regular' : 'walk-in'} customers`;
-    mount($('#w-table', container), list.length ? html`<table class="list">
+  const drawTable = (list) => list.length ? html`<table class="list">
       <thead><tr><th>Photo</th><th>Number</th><th>Name</th><th>Contact number</th><th>ID presented</th><th>Registered</th><th></th></tr></thead>
       <tbody>${list.map((w) => html`<tr data-id="${w.id}" data-customer="${w.id}" data-name="${w.full_name}" data-photo="${w.photo || ''}" class="${w.status === 'inactive' ? 'dim' : ''}">
         <td>${w.photo ? zoomable(w.photo, w.full_name) : html`<div class="thumb ph">${raw(icon('user'))}</div>`}</td>
@@ -154,8 +151,11 @@ export async function render(container, regulars = false) {
           ${canChangeType(w) ? html`<button class="btn btn-sm" type="button" data-type title="Make a regular customer or a member">${raw(icon('user'))} Change type</button>` : ''}
           ${manage ? html`<button class="btn btn-sm btn-icon" type="button" data-edit title="Edit">${raw(icon('edit'))}</button>
             <button class="btn btn-sm btn-icon btn-danger" type="button" data-delete title="Delete">${raw(icon('trash'))}</button>` : ''}</td>
-      </tr>`)}</tbody></table>` : html`<div class="empty">${regulars ? 'No regular customers yet.' : 'No walk-in customers yet.'}</div>`);
-  }
+      </tr>`)}</tbody></table>` : html`<div class="empty">${regulars ? 'No regular customers yet.' : 'No walk-in customers yet.'}</div>`;
+  const load = serverList($('#w-table', container), '/api/walkins', 'walkins', filters, drawTable, (rows, total) => {
+    list = rows;
+    $('#w-count', container).textContent = `${total} ${regulars ? 'regular' : 'walk-in'} customers`;
+  });
 
   $('#add', container).addEventListener('click', () => walkinForm(null, load, regulars));
   $('#w-search', container).addEventListener('input', debounce((e) => { filters.search = e.target.value.trim(); load(); }));

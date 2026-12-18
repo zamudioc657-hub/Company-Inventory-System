@@ -174,7 +174,7 @@ Json toJson(const Member& m, CustomerView view) {
         j["firearm_license_no"] = m.firearmLicenseNo;
         j["email"] = m.email;
         j["notes"] = m.notes;
-    } else if (!m.idNumber.empty()) {
+    } else if (m.hasIdNumber || !m.idNumber.empty()) {
         j["id_masked"] = "****";
     }
     if (view != CustomerView::Summary) {

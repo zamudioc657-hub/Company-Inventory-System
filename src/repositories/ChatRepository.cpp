@@ -69,10 +69,16 @@ bool ChatRepository::activeUser(long long id) {
 }
 
 void ChatRepository::touch(long long userId, const std::string& now) {
+    // Serialized by ApiContext::dbMutex. Keep the interval below the 20s presence poll.
+    const auto tick = std::chrono::steady_clock::now();
+    auto previous = lastTouch_.find(userId);
+    if (previous != lastTouch_.end() && tick - previous->second < std::chrono::seconds(10)) return;
     db_.execute("UPDATE users SET last_seen = ?, signed_out = 0 WHERE id = ?", {now, userId});
+    lastTouch_[userId] = tick;
 }
 
 void ChatRepository::signedOut(long long userId, const std::string& now) {
+    lastTouch_.erase(userId);
     db_.execute("UPDATE users SET last_seen = ?, signed_out = 1 WHERE id = ?", {now, userId});
 }
 

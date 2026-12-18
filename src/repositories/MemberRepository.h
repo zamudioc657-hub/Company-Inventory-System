@@ -7,6 +7,12 @@
 #include "../db/Database.h"
 #include "../models/Models.h"
 
+struct CustomerList {
+    CustomerView view = CustomerView::Summary;
+    std::string kind = "all";
+    long long page = 1, size = 0, total = 0;  // size zero preserves unpaged API callers
+};
+
 struct MembershipEvent {
     std::string event, changedAt, actor, reason;
     long long actorId;
@@ -16,7 +22,8 @@ class MemberRepository {
 public:
     explicit MemberRepository(Database& db) : db_(db) {}
 
-    std::vector<Member> list(const std::string& search, const std::string& status, const std::string& type);  // type "" = every customer
+    std::vector<Member> list(const std::string& search, const std::string& status, const std::string& type,
+                             CustomerList* options = nullptr);  // type "" = every customer
     std::optional<Member> findById(long long id);
     // Changes what kind of customer this is (member / walkin) with its number; regular only matters for walk-ins.
     void setType(long long id, const std::string& customerType, const std::string& memberNo, bool regular, const std::string& now);

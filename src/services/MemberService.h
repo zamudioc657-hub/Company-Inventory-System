@@ -11,9 +11,11 @@ class MemberService {
 public:
     MemberService(MemberRepository& members, SaleRepository& sales) : members_(members), sales_(sales) {}
 
-    std::vector<Member> list(const std::string& search, const std::string& status, const std::string& type = "member");
+    std::vector<Member> list(const std::string& search, const std::string& status, const std::string& type = "member",
+                             CustomerList* options = nullptr);
     // walk-ins split by whether they are regulars yet; kind: "all", "new" or "regular"
-    std::vector<Member> walkins(const std::string& search, const std::string& status, const std::string& kind);
+    std::vector<Member> walkins(const std::string& search, const std::string& status, const std::string& kind,
+                                CustomerList* options = nullptr);
     Member get(long long id);
     Member create(long long actorId, const Json& body);
     Member createWalkin(const Json& body);  // needs a presented ID
