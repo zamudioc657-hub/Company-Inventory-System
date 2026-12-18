@@ -2,19 +2,44 @@
 
 #include "../core/Errors.h"
 
+namespace {
+CustomerView summaryFor(const AuthUser& user) {
+    return user.can("members.manage") ? CustomerView::ManagerSummary : CustomerView::Summary;
+}
+
+void checkCustomerAccess(const Member& member, const AuthUser& user) {
+    if (member.customerType == "walkin" && !user.can("sales.create"))
+        throw forbidden("You do not have permission to see walk-in customers.");
+}
+
+Json privateProfile(ApiContext& c, const AuthUser& user, const Member& member) {
+    if (!user.can("members.manage")) throw forbidden("Customer management permission required.");
+    c.audit(user.id, "VIEW customer profile #" + std::to_string(member.id));
+    return toJson(member, CustomerView::Profile);
+}
+}
+
 void registerMemberRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "GET", "/api/members", "members.view",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               bool details = user.can("members.manage");
                Json arr = Json::array();
                // type: members (default), "walkin" or "all"; walk-ins are the counter's business, so they need sales.create
                std::string type = req.queryValue("type", "member");
                if (type != "member" && !user.can("sales.create")) throw forbidden("You do not have permission to see walk-in customers.");
                for (const auto& m : c.memberService.list(req.queryValue("search"), req.queryValue("status"), type == "all" ? "" : type))
-                   arr.push(toJson(m, details || m.customerType == "walkin"));
+                   arr.push(toJson(m, summaryFor(user)));
                Json j = Json::object();
                j["members"] = arr;
                res.json(j);
+           });
+
+    // Editing needs the original values, never the masked list fields.
+    addApi(router, ctx, "GET", "/api/members/:id/edit", "members.manage",
+           [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
+               auto member = c.memberService.get(idParam(req));
+               checkCustomerAccess(member, user);
+               res.addHeader("Cache-Control", "no-store");
+               res.json(privateProfile(c, user, member));
            });
 
     // Profile plus history. Transactions and purchases follow the same rule as the sales pages:
@@ -23,7 +48,10 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
                long long id = idParam(req);
                Member member = c.memberService.get(id);
-               Json j = toJson(member, user.can("members.manage") || member.customerType == "walkin");
+               checkCustomerAccess(member, user);
+               res.addHeader("Cache-Control", "no-store");
+               Json j = user.can("members.manage") ? privateProfile(c, user, member)
+                                                    : toJson(member, CustomerView::Summary);
 
                if (user.can("members.manage")) {
                    Json events = Json::array();
@@ -56,11 +84,10 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
 
     // Walk-in customers are registered at the counter, so selling staff may list and add them.
     addApi(router, ctx, "GET", "/api/walkins", "sales.create",
-           [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
+           [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
                Json arr = Json::array();
-               // counter staff check the presented ID and firearm papers, so they get the full record
                for (const auto& m : c.memberService.walkins(req.queryValue("search"), req.queryValue("status"), req.queryValue("kind", "all")))
-                   arr.push(toJson(m, true));
+                   arr.push(toJson(m, summaryFor(user)));
                Json j = Json::object();
                j["walkins"] = arr;
                res.json(j);
@@ -68,7 +95,7 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/walkins", "sales.create",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.createWalkin(c.imageBody(req, "walkins")), user.can("members.manage")), 201);
+               res.json(toJson(c.memberService.createWalkin(c.imageBody(req, "walkins")), summaryFor(user)), 201);
            });
 
     // Moves a customer to member or regular customer (never back to a new walk-in). Becoming a member is decided
@@ -86,7 +113,7 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
                    if (!isAdmin) throw forbidden("Only an admin or super admin can end a membership.");
                    c.credentials.confirmPin(user.id, body.at("pin").str());
                }
-               res.json(toJson(c.memberService.changeType(idParam(req), kind, user.id, body.at("reason").str()), true));
+               res.json(toJson(c.memberService.changeType(idParam(req), kind, user.id, body.at("reason").str()), summaryFor(user)));
            });
     addApi(router, ctx, "POST", "/api/walkins/uploads", "sales.create",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
@@ -97,12 +124,12 @@ void registerMemberRoutes(Router& router, ApiContext& ctx) {
 
     addApi(router, ctx, "POST", "/api/members", "members.manage",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.create(user.id, c.imageBody(req, "members")), true), 201);
+               res.json(toJson(c.memberService.create(user.id, c.imageBody(req, "members")), summaryFor(user)), 201);
            });
 
     addApi(router, ctx, "PUT", "/api/members/:id", "members.manage",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
-               res.json(toJson(c.memberService.update(idParam(req), c.imageBody(req, "members", idParam(req))), true));
+               res.json(toJson(c.memberService.update(idParam(req), c.imageBody(req, "members", idParam(req))), CustomerView::ManagerSummary));
            });
 
     addApi(router, ctx, "DELETE", "/api/members/:id", "members.manage",

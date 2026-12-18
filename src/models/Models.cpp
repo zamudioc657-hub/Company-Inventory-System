@@ -154,7 +154,7 @@ Json toJson(const StaffReport& r) {
     return j;
 }
 
-Json toJson(const Member& m, bool fullDetails) {
+Json toJson(const Member& m, CustomerView view) {
     Json j = Json::object();
     j["id"] = m.id;
     j["member_no"] = m.memberNo;
@@ -165,17 +165,19 @@ Json toJson(const Member& m, bool fullDetails) {
     j["joined_at"] = m.createdAt;
     j["customer_type"] = m.customerType;
     j["regular"] = m.regular();
-    if (fullDetails) {  // government ID numbers are only for people who manage customers
+    if (view == CustomerView::Profile) {
         j["id_type"] = m.idType;
         j["id_number"] = m.idNumber;
         j["ltap_no"] = m.ltapNo;
         j["lto_no"] = m.ltoNo;
         j["firearm_validity"] = m.firearmValidity;
         j["firearm_license_no"] = m.firearmLicenseNo;
-    }
-    if (fullDetails) {
         j["email"] = m.email;
         j["notes"] = m.notes;
+    } else if (!m.idNumber.empty()) {
+        j["id_masked"] = "****";
+    }
+    if (view != CustomerView::Summary) {
         j["transaction_count"] = m.transactionCount;
         j["total_spent"] = util::fromCents(m.spentCents);
     }

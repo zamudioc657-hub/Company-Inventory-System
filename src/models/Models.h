@@ -177,7 +177,8 @@ Json toJson(const Subcategory& s);
 Json toJson(const Category& c);
 Json toJson(const Supplier& s);
 // fullDetails = email, notes and spending totals, only for people who manage members
-Json toJson(const Member& m, bool fullDetails);
+enum class CustomerView { Summary, ManagerSummary, Profile };
+Json toJson(const Member& m, CustomerView view);
 Json toJson(const MemberProductUse& u);
 Json toJson(const Product& p, bool includeCost);
 Json toJson(const StockMovement& m);

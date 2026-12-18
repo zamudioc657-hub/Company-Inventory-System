@@ -81,8 +81,7 @@ async function renderList(container, manage, all = false) {
     if (!act) return;
     const m = list.find((x) => String(x.id) === act.closest('tr').dataset.id);
     if (act.dataset.act === 'type') return changeTypeForm(m, load);
-    // a walk-in or regular customer is edited with the walk-in form
-    if (act.dataset.act === 'edit') return m.customer_type === 'walkin' ? walkinForm(m, load) : memberForm(m, load);
+    if (act.dataset.act === 'edit') return editCustomer(m.id, load);
     await deleteMember(m, load);
   });
   const kind = $('#m-kind', container);
@@ -262,6 +261,13 @@ function memberForm(m, done) {
       await done();
     },
   });
+}
+
+export async function editCustomer(id, onSaved) {
+  try {
+    const m = await get(`/api/members/${id}/edit`);
+    return m.customer_type === 'walkin' ? walkinForm(m, onSaved) : memberForm(m, onSaved);
+  } catch (e) { toast(e.message, 'bad'); }
 }
 
 export function wirePhoto(el, uploadUrl = '/api/members/uploads') {

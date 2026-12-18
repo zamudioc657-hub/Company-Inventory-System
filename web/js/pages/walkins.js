@@ -4,7 +4,7 @@ import { app } from '../state.js';
 import { html, raw, mount, $, $$, dateOnly, debounce } from '../util.js';
 import { icon } from '../icons.js';
 import { formModal, confirmDialog, toast, zoomable, pinField } from '../ui.js';
-import { wirePhoto, deleteMember } from './members.js';
+import { wirePhoto, deleteMember, editCustomer } from './members.js';
 
 export const ID_TYPES = ['National ID (PhilSys)', 'PhilHealth', 'Pag-IBIG', "Driver's License", 'Passport', 'UMID / SSS', "Voter's ID", 'Other'];
 
@@ -147,7 +147,7 @@ export async function render(container, regulars = false) {
         <td class="mono">${w.member_no}</td>
         <td>${app.can('members.view') ? html`<a href="#/members?id=${w.id}"><strong>${w.full_name}</strong></a>` : w.full_name}</td>
         <td>${w.phone}</td>
-        <td>${w.id_type}<div class="sub muted mono">${w.id_number}</div></td>
+        <td class="mono">${w.id_masked || '-'}</td>
         <td data-sort="${w.joined_at}">${dateOnly(w.joined_at)}</td>
         <td class="actions">
           ${app.can('members.view') ? html`<a class="btn btn-sm btn-icon" href="#/members?id=${w.id}" title="Open profile">${raw(icon('eye'))}</a>` : ''}
@@ -163,7 +163,7 @@ export async function render(container, regulars = false) {
     const id = e.target.closest('tr') && e.target.closest('tr').dataset.id;
     const w = list.find((x) => String(x.id) === id);
     if (e.target.closest('[data-type]')) changeTypeForm(w, load);
-    else if (e.target.closest('[data-edit]')) walkinForm(w, load);
+    else if (e.target.closest('[data-edit]')) editCustomer(w.id, load);
     else if (e.target.closest('[data-delete]')) deleteMember(w, load);
   });
   await load();

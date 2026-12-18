@@ -310,6 +310,52 @@ static void testAuditProtection(Fixture& f, const AuthUser& root, const AuthUser
     f.db->execute("DROP TRIGGER reject_audit");
 }
 
+static void testCustomerPrivacy(const AuthUser& staff, const AuthUser& admin) {
+    Fixture f;
+    ApiContext ctx(f.config, *f.db);
+    Router router;
+    registerMemberRoutes(router, ctx);
+    auto send = [&](long long actor, std::string path, std::string query = "", std::string body = "") {
+        HttpRequest req;
+        req.method = body.empty() ? "GET" : "POST";
+        req.path = path;
+        req.query = query;
+        req.body = body;
+        req.headers["x-epfr"] = "1";
+        req.cookies["epfr_sid"] = ctx.sessions.create(actor);
+        HttpResponse res;
+        CHECK(router.dispatch(req, res));
+        return res;
+    };
+    auto created = send(staff.id, "/api/walkins", "",
+        R"({"full_name":"Fictional Privacy Test","phone":"0917 000 0000","id_type":"Passport","id_number":"PRIVATE-123"})");
+    CHECK(created.status == 201 && created.body.find("PRIVATE-123") == std::string::npos);
+    auto id = Json::parse(created.body).at("id").integer();
+    auto path = "/api/members/" + std::to_string(id);
+    f.db->execute("UPDATE members SET notes = 'PRIVATE-NOTE', email = 'private@example.test' WHERE id = ?", {id});
+    for (auto res : {send(staff.id, "/api/walkins"), send(admin.id, "/api/walkins"),
+                     send(staff.id, "/api/members", "type=all"), send(admin.id, "/api/members", "type=walkin"),
+                     send(staff.id, path)}) {
+        CHECK(res.status == 200 && res.body.find("Fictional Privacy Test") != std::string::npos);
+        CHECK(res.body.find("****") != std::string::npos && res.body.find("id_number") == std::string::npos);
+        CHECK(res.body.find("PRIVATE-") == std::string::npos && res.body.find("private@example.test") == std::string::npos);
+    }
+    CHECK(send(staff.id, path + "/edit").status == 403);
+    for (auto url : {path, path + "/edit"}) {
+        auto res = send(admin.id, url);
+        CHECK(res.status == 200 && Json::parse(res.body).at("id_number").str() == "PRIVATE-123");
+    }
+    CHECK(f.db->scalarInt("SELECT COUNT(*) AS v FROM admin_audit WHERE actor_id = ? AND action = ?",
+                          {admin.id, "VIEW customer profile #" + std::to_string(id)}) == 2);
+    f.db->execute("DELETE FROM role_permissions WHERE role_id = ? AND permission_id IN "
+                  "(SELECT id FROM permissions WHERE code = 'sales.create')", {staff.roleId});
+    CHECK(send(staff.id, path).status == 403);
+    CHECK(send(staff.id, "/api/members", "type=all").status == 403);
+    f.db->execute("CREATE TRIGGER reject_read BEFORE INSERT ON admin_audit BEGIN SELECT RAISE(IGNORE); END");
+    auto blocked = send(admin.id, path);
+    CHECK(blocked.status == 503 && blocked.body.find("PRIVATE-123") == std::string::npos);
+}
+
 static void testAuthAndRoles(Fixture& f) {
     std::cout << "login and roles\n";
     AuthUser staff = login(f, "staff1", "Staff@123");
@@ -324,6 +370,7 @@ static void testAuthAndRoles(Fixture& f) {
     CHECK_THROWS(f.auth->login("nobody", "whatever"), 401);
 
     testAdminApi(f, staff);
+    testCustomerPrivacy(staff, admin);
     testAuditProtection(f, root, admin, staff);
 
     // admin cannot touch admins / super admins, staff accounts are fine

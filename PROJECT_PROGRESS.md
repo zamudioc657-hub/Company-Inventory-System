@@ -300,3 +300,9 @@ Limitations: connection file saves use a committed intent and separate completio
 Removed obsolete run-status comments from 33 MySQL migration files. README already distinguishes disposable MariaDB testing from unverified Oracle MySQL. Compared non-comment lines across all 33 files, searched for remaining stale wording and ran git diff --check. All passed. No database, build or runtime tests run.
 
 Static review found profile and supplier permission checks, chat and notification UI and shared document layout. Customer detail access for walk-ins needs privacy review, including full identifiers returned to viewers. App sales requests currently require a firearm even for retail. Checkout expiry enforcement was not established. Refer both transaction questions to authorized compliance staff. No application behavior changed.
+
+### 2026-12-18 - Customer profile privacy
+
+Member and walk-in lists and write responses now return summaries with a fixed mask for recorded IDs. Managers retain summary totals. Profile and edit reads require members.manage for private fields, enforce sales.create for walk-ins, disable caching and record the actor and internal customer ID before returning private data. List edit buttons fetch original fields separately. No schema changes.
+
+Isolated Debug SQLite build and in-memory fictional regression suite passed 913 checks, zero failures. Added checks covering walk-in registration, list and profile redaction, edit permissions, audit events, permission removal and audit failure. Node syntax checks passed for members.js and walkins.js. Static review found no direct private ID field use in report code. Browser workflows, generated exports and MariaDB were not run. Git CLI unavailable for diff checks.
