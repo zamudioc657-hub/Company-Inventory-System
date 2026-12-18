@@ -2,6 +2,8 @@
 
 #include <cctype>
 #include <cmath>
+#include <charconv>
+#include <initializer_list>
 #include <string>
 
 #include "../core/Errors.h"
@@ -11,6 +13,29 @@
 // Small helpers for checking request bodies. They throw AppError(400) with a
 // message that is fine to show to the user.
 namespace validate {
+
+inline long long unsignedDecimal(const std::string& value, const char* label) {
+    long long n = 0;
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, n);
+    if (value.empty() || value.front() == '-' || parsed.ec != std::errc{} || parsed.ptr != end)
+        throw badRequest(std::string("Invalid ") + label + ".");
+    return n;
+}
+
+inline void textFields(const Json& body, std::initializer_list<const char*> fields) {
+    for (auto key : fields) {
+        if (!body.has(key)) continue;
+        const auto& value = body.at(key);
+        if (!value.isString() || value.str().find('\0') != std::string::npos)
+            throw badRequest(std::string(key) + " must be text without null characters.");
+    }
+}
+
+inline void statusFilter(const std::string& status) {
+    if (!status.empty() && status != "active" && status != "inactive")
+        throw badRequest("Status must be active or inactive.");
+}
 
 inline std::string text(const Json& j, const char* key, const char* label, size_t maxLen, bool required = true) {
     std::string v = util::trim(j.at(key).str());

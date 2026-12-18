@@ -306,3 +306,9 @@ Static review found profile and supplier permission checks, chat and notificatio
 Member and walk-in lists and write responses now return summaries with a fixed mask for recorded IDs. Managers retain summary totals. Profile and edit reads require members.manage for private fields, enforce sales.create for walk-ins, disable caching and record the actor and internal customer ID before returning private data. List edit buttons fetch original fields separately. No schema changes.
 
 Isolated Debug SQLite build and in-memory fictional regression suite passed 913 checks, zero failures. Added checks covering walk-in registration, list and profile redaction, edit permissions, audit events, permission removal and audit failure. Node syntax checks passed for members.js and walkins.js. Static review found no direct private ID field use in report code. Browser workflows, generated exports and MariaDB were not run. Git CLI unavailable for diff checks.
+
+### 2026-12-18 - Phase 2 administrative API validation and errors
+
+Added strict decimal route IDs and chat query checks, typed text validation on user, customer and supplier forms, and customer and supplier filter validation. Invalid account statuses and malformed or duplicate role permission submissions return HTTP 400. Explicit empty permission arrays still follow the existing authorization rules. Supplier edits preserve omitted status. Unknown permission errors no longer echo input and database errors no longer promise console details.
+
+Isolated SQLite Debug application and test builds succeeded. The in-memory fictional regression suite passed 983 checks, zero failures, including malformed requests, role preservation, invalid account rejection, overflow IDs and chat defaults. Reviewed browser form values statically. No browser or MariaDB run, live database access or deployment changes. Supplier status preservation was reviewed in code without a dedicated runtime test.

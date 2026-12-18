@@ -25,6 +25,7 @@ void UserService::checkCanManage(const AuthUser& actor, const User& target) {
 User UserService::create(const AuthUser& actor, const Json& body) {
     if ((!actor.isSuperAdmin() && actor.roleCode != "admin") || !actor.can("users.manage")) throw forbidden("You do not have permission to manage users.");
 
+    validate::textFields(body, {"username", "full_name", "email", "phone", "status", "password", "role"});
     User u;
     u.username = util::toLower(validate::text(body, "username", "Username", 40));
     if (u.username.size() < 3 || !validate::simpleToken(u.username))
@@ -32,7 +33,8 @@ User UserService::create(const AuthUser& actor, const Json& body) {
     u.fullName = validate::text(body, "full_name", "Full name", 100);
     u.email = validate::text(body, "email", "Email", 120, false);
     u.phone = validate::phone(body, "phone", "Contact number");
-    u.status = body.at("status").str("active") == "disabled" ? "disabled" : "active";
+    u.status = body.at("status").str("active");
+    if (u.status != "active" && u.status != "disabled") throw badRequest("Invalid status.");
     std::string password = body.at("password").str();
     checkPassword(password);
 
@@ -54,6 +56,7 @@ User UserService::update(const AuthUser& actor, long long id, const Json& body) 
     if (!target) throw notFound("User not found.");
     checkCanManage(actor, *target);
 
+    validate::textFields(body, {"username", "full_name", "email", "phone", "status", "role"});
     User u = *target;
     u.fullName = validate::text(body, "full_name", "Full name", 100);
     u.email = validate::text(body, "email", "Email", 120, false);
@@ -179,11 +182,11 @@ void UserService::setRolePermissions(const AuthUser& actor, long long roleId, co
     for (const auto& p : users_.allPermissions()) valid.insert(p.code);
     std::set<std::string> wanted;
     for (const auto& c : codes) {
-        if (!valid.count(c)) throw badRequest("Unknown permission: " + c);
+        if (!valid.count(c)) throw badRequest("Unknown permission code.");
         // this one stays with the Super Admin so nobody else can hand out role editing
         if (c == "roles.manage") throw badRequest("Only Super Admin can manage all roles.");
         if (!AuthUser::allowedForRole(role->code, c)) throw forbidden("Reserved administrative permission.");
-        wanted.insert(c);
+        if (!wanted.insert(c).second) throw badRequest("Duplicate permission code.");
     }
 
     if (!full) {

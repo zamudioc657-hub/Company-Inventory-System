@@ -6,11 +6,13 @@
 #include "Validation.h"
 
 std::vector<Member> MemberService::list(const std::string& search, const std::string& status, const std::string& type) {
-    std::string s = status == "active" || status == "inactive" ? status : "";
-    return members_.list(util::trim(search), s, type);
+    validate::statusFilter(status);
+    if (!type.empty() && type != "member" && type != "walkin") throw badRequest("Invalid customer type.");
+    return members_.list(util::trim(search), status, type);
 }
 
 std::vector<Member> MemberService::walkins(const std::string& search, const std::string& status, const std::string& kind) {
+    if (kind != "all" && kind != "new" && kind != "regular") throw badRequest("Invalid walk-in filter.");
     std::vector<Member> out;
     for (const auto& m : list(search, status, "walkin"))
         if (kind == "regular" ? m.regular() : kind == "new" ? !m.regular() : true) out.push_back(m);
@@ -25,6 +27,7 @@ Member MemberService::get(long long id) {
 
 // Shared by create and update. A missing "photo" keeps the current one.
 Member MemberService::readFields(const Json& body, const Member& existing) {
+    validate::textFields(body, {"full_name", "phone", "email", "notes", "status", "photo", "id_type", "id_number"});
     Member m = existing;
     m.fullName = validate::text(body, "full_name", "Full name", 120);
     m.phone = validate::phone(body, "phone", "Contact number", true);

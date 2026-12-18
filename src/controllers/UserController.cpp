@@ -65,7 +65,12 @@ void registerUserRoutes(Router& router, ApiContext& ctx) {
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
                Json body = requestBody(req);
                std::vector<std::string> codes;
-               for (const auto& item : body.at("permissions").items()) codes.push_back(item.str());
+               const auto& permissions = body.at("permissions");
+               if (!permissions.isArray()) throw badRequest("Permissions must be an array of permission codes.");
+               for (const auto& item : permissions.items()) {
+                   if (!item.isString() || item.str().empty()) throw badRequest("Invalid permission code.");
+                   codes.push_back(item.str());
+               }
                const auto id = idParam(req);
                auto previous = c.users.permissionsForRole(id);
                c.userService.setRolePermissions(user, id, codes);

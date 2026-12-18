@@ -1,6 +1,7 @@
 #include "ApiContext.h"
 
 #include "../core/Errors.h"
+#include "../services/Validation.h"
 #include "../core/Util.h"
 #include "../repositories/ActivityRepository.h"
 
@@ -8,9 +9,13 @@ namespace {
 
 // negative numbers name group chats, so the sign is read here
 long long peerOf(const HttpRequest& req) {
-    std::string v = req.queryValue("with");
-    if (!v.empty() && v[0] == '-') return -util::parseInt(v.substr(1), 0);
-    return util::parseInt(v, 0);
+    const auto v = req.queryValue("with", "0");
+    if (!v.empty() && v.front() == '-') {
+        const auto group = validate::unsignedDecimal(v.substr(1), "chat group");
+        if (!group) throw badRequest("Invalid chat group.");
+        return -group;
+    }
+    return validate::unsignedDecimal(v, "chat recipient");
 }
 
 Json ok() {
@@ -79,7 +84,7 @@ void registerChatRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "GET", "/api/chat/messages", "chat.use",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
                long long peer = peerOf(req);
-               Json j = messageList(c, user, c.chat.read(user, peer, util::parseInt(req.queryValue("after"), 0)));
+               Json j = messageList(c, user, c.chat.read(user, peer, validate::unsignedDecimal(req.queryValue("after", "0"), "message cursor")));
                Json reads = Json::array();
                for (const auto& r : c.chat.readers(user, peer)) {
                    Json x = Json::object();
@@ -106,7 +111,7 @@ void registerChatRoutes(Router& router, ApiContext& ctx) {
            });
     addApi(router, ctx, "GET", "/api/chat/messages/:id/image", "chat.use",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
-               std::string path = c.chat.imagePath(user, idParam(req), util::parseInt(req.queryValue("n"), 0));
+               std::string path = c.chat.imagePath(user, idParam(req), validate::unsignedDecimal(req.queryValue("n", "0"), "image index"));
                bool found = false;
                std::string data = util::readFile(path, &found);
                if (!found) throw notFound("The stored picture is missing.");

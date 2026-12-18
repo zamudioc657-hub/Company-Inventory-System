@@ -101,6 +101,7 @@ void CatalogService::deleteCategory(long long id, long long actorId) {
 }
 
 std::vector<Supplier> CatalogService::suppliers(const std::string& search, const std::string& status) {
+    validate::statusFilter(status);
     return repo_.suppliers(util::trim(search), status);
 }
 
@@ -111,6 +112,7 @@ Supplier CatalogService::supplier(long long id) {
 }
 
 Supplier CatalogService::readSupplier(const Json& body, long long id) {
+    validate::textFields(body, {"name", "contact_person", "phone", "email", "address", "photo", "status"});
     Supplier s;
     s.id = id;
     s.name = validate::text(body, "name", "Supplier name", 120);
@@ -137,6 +139,7 @@ Supplier CatalogService::createSupplier(const Json& body) {
 Supplier CatalogService::updateSupplier(long long id, const Json& body) {
     Supplier current = supplier(id);
     Supplier s = readSupplier(body, id);
+    if (!body.has("status")) s.status = current.status;
     if (!body.has("photo")) s.photo = current.photo;  // the form may leave the picture out: keep it
     repo_.updateSupplier(s);
     return supplier(id);

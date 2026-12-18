@@ -310,6 +310,53 @@ static void testAuditProtection(Fixture& f, const AuthUser& root, const AuthUser
     f.db->execute("DROP TRIGGER reject_audit");
 }
 
+static void testAdminValidation(Fixture& f, const AuthUser& root, const AuthUser& staff) {
+    ApiContext ctx(f.config, *f.db);
+    Router router;
+    registerUserRoutes(router, ctx);
+    registerMemberRoutes(router, ctx);
+    registerCatalogRoutes(router, ctx);
+    registerChatRoutes(router, ctx);
+    registerNotificationRoutes(router, ctx);
+    auto token = ctx.sessions.create(root.id);
+    auto send = [&](std::string method, std::string path, std::string body = "", std::string query = "") {
+        HttpRequest req;
+        req.method = method;
+        req.path = path;
+        req.query = query;
+        req.body = body;
+        req.headers["x-epfr"] = "1";
+        req.cookies["epfr_sid"] = token;
+        HttpResponse res;
+        CHECK(router.dispatch(req, res));
+        return res;
+    };
+    auto invalid = [](const HttpResponse& res) {
+        CHECK(res.status == 400 && !Json::parse(res.body).at("error").str().empty());
+        CHECK(res.body.find("private-probe") == std::string::npos);
+    };
+    auto path = "/api/roles/" + std::to_string(staff.roleId) + "/permissions";
+    auto original = ctx.users.permissionsForRole(staff.roleId);
+    for (auto body : {"", "{", "[]", "{}", R"({"permissions":null})", R"({"permissions":"all"})",
+                      R"({"permissions":[false]})", R"({"permissions":["private-probe"]})",
+                      R"({"permissions":["chat.use","chat.use"]})"})
+        invalid(send("PUT", path, body));
+    CHECK(ctx.users.permissionsForRole(staff.roleId) == original);
+    invalid(send("POST", "/api/users",
+        R"({"username":"invalidexample","full_name":"Example User","password":"TestOnly!247","status":"typo"})"));
+    CHECK(!ctx.users.findByUsername("invalidexample"));
+    invalid(send("POST", "/api/suppliers", R"({"name":"Test","status":false})"));
+    invalid(send("POST", "/api/suppliers", R"({"name":"Test","email":[]})"));
+    invalid(send("POST", "/api/notifications/9223372036854775808/read"));
+    invalid(send("GET", "/api/members/+1"));
+    invalid(send("GET", "/api/members", "", "status=typo"));
+    invalid(send("GET", "/api/walkins", "", "kind=typo"));
+    invalid(send("GET", "/api/suppliers", "", "status=typo"));
+    for (auto query : {"with=bad", "with=--1", "with=-0", "after=-1", "after=1%00junk"})
+        invalid(send("GET", "/api/chat/messages", "", query));
+    CHECK(send("GET", "/api/chat/messages", "", "with=0&after=0").status == 200);
+}
+
 static void testCustomerPrivacy(const AuthUser& staff, const AuthUser& admin) {
     Fixture f;
     ApiContext ctx(f.config, *f.db);
@@ -370,6 +417,7 @@ static void testAuthAndRoles(Fixture& f) {
     CHECK_THROWS(f.auth->login("nobody", "whatever"), 401);
 
     testAdminApi(f, staff);
+    testAdminValidation(f, root, staff);
     testCustomerPrivacy(staff, admin);
     testAuditProtection(f, root, admin, staff);
 

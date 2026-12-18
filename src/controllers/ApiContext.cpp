@@ -5,6 +5,7 @@
 #include "../services/UploadService.h"
 
 #include "../core/Errors.h"
+#include "../services/Validation.h"
 #include "../core/Util.h"
 
 ApiContext::ApiContext(AppConfig& cfg, Database& database)
@@ -45,7 +46,7 @@ Json requestBody(const HttpRequest& req) {
 
 long long idParam(const HttpRequest& req, const char* name) {
     auto it = req.params.find(name);
-    long long id = it == req.params.end() ? 0 : util::parseInt(it->second, 0);
+    long long id = it == req.params.end() ? 0 : validate::unsignedDecimal(it->second, "id");
     if (id <= 0) throw badRequest("Invalid id.");
     return id;
 }
@@ -177,7 +178,7 @@ void addApi(Router& router, ApiContext& ctx, const std::string& method, const st
         } catch (const DbError& e) {
             std::cerr << "[database] " << "Request failed" << std::endl;
             res = HttpResponse();
-            res.error(500, "The database could not complete that action. Details were written to the console.");
+            res.error(500, "The database could not complete that action. Please retry or contact an administrator.");
         } catch (const JsonError&) {
             res = HttpResponse();
             res.error(400, "The request data is not valid.");
