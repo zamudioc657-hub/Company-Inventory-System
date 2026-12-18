@@ -100,9 +100,10 @@ void CatalogService::deleteCategory(long long id, long long actorId) {
     }
 }
 
-std::vector<Supplier> CatalogService::suppliers(const std::string& search, const std::string& status) {
+std::vector<Supplier> CatalogService::suppliers(const std::string& search, const std::string& status,
+                                                ListPage* page) {
     validate::statusFilter(status);
-    return repo_.suppliers(util::trim(search), status);
+    return repo_.suppliers(util::trim(search), status, page);
 }
 
 Supplier CatalogService::supplier(long long id) {

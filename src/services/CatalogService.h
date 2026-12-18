@@ -25,7 +25,8 @@ public:
     Subcategory updateSubcategory(long long id, const Json& body);
     void deleteSubcategory(long long id, long long actorId = 0);
 
-    std::vector<Supplier> suppliers(const std::string& search, const std::string& status);
+    std::vector<Supplier> suppliers(const std::string& search, const std::string& status,
+                                    ListPage* page = nullptr);
     Supplier supplier(long long id);
     Supplier createSupplier(const Json& body);
     Supplier updateSupplier(long long id, const Json& body);

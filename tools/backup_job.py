@@ -60,7 +60,13 @@ def check_sqlite(path):
                 and conn.execute("PRAGMA foreign_key_check").fetchone() is None,
                 "Invalid SQLite snapshot.")
         versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
-        require(versions == db.VERSIONS, "Unexpected SQLite version.")
+        indexes = {}
+        for name in db.LIST_INDEXES:
+            row = conn.execute("SELECT tbl_name FROM sqlite_master WHERE type='index' AND name=?", (name,)).fetchone()
+            if row:
+                columns = conn.execute("SELECT name FROM pragma_index_info(?) ORDER BY seqno", (name,))
+                indexes[name] = (row[0], ",".join(column[0] for column in columns))
+        db.check_versions(versions, indexes)
 
 
 def check_references(query, files):

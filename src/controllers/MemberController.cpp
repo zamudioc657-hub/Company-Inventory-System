@@ -1,7 +1,6 @@
 #include "ApiContext.h"
 
 #include "../core/Errors.h"
-#include "../services/Validation.h"
 
 namespace {
 CustomerView summaryFor(const AuthUser& user) {
@@ -11,13 +10,7 @@ CustomerView summaryFor(const AuthUser& user) {
 CustomerList listOptions(const HttpRequest& req, const AuthUser& user) {
     CustomerList options;
     options.view = summaryFor(user);
-    const auto query = util::parseQuery(req.query);
-    if (query.count("page") || query.count("page_size")) {
-        options.page = validate::unsignedDecimal(req.queryValue("page", "1"), "page");
-        options.size = validate::unsignedDecimal(req.queryValue("page_size", "15"), "page size");
-        if (!options.page || !options.size || options.size > 100)
-            throw badRequest("Page must be positive and page size must be between 1 and 100.");
-    }
+    readPage(req, options);
     return options;
 }
 
@@ -25,11 +18,7 @@ Json listResponse(const char* key, const std::vector<Member>& rows, const Custom
     Json arr = Json::array(), result = Json::object();
     for (const auto& m : rows) arr.push(toJson(m, options.view));
     result[key] = arr;
-    if (options.size) {
-        result["page"] = options.page;
-        result["page_size"] = options.size;
-        result["total"] = options.total;
-    }
+    addPage(result, options);
     return result;
 }
 

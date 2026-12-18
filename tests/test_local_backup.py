@@ -8,6 +8,16 @@ from unittest.mock import Mock, patch
 from tools import local_backup as recovery
 
 
+class MigrationTests(unittest.TestCase):
+    def test_complete_index_migration_or_legacy(self):
+        recovery.check_versions(recovery.VERSIONS, recovery.LIST_INDEXES)
+        recovery.check_versions(recovery.VERSIONS[:-1], {})
+        for versions, indexes in [(recovery.VERSIONS, {}), (recovery.VERSIONS[:-1], recovery.LIST_INDEXES),
+                                  (recovery.VERSIONS[1:], recovery.LIST_INDEXES)]:
+            with self.assertRaises(recovery.RecoveryError):
+                recovery.check_versions(versions, indexes)
+
+
 class RestoreTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

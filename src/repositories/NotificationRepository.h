@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "../db/Database.h"
+#include "ListPage.h"
 
 struct Notification {
     long long id = 0;
@@ -28,7 +29,9 @@ public:
     void remind(long long userId, const std::string& kind, const std::string& title, const std::string& link);
     void markKindRead(long long userId, const std::string& kind);
 
-    std::vector<Notification> list(long long userId);  // newest first, at most 200
+    std::vector<Notification> list(long long userId, bool onlyUnread = false, ListPage* page = nullptr,
+                                   bool preview = false);
+    long long count(long long userId);
     long long unread(long long userId);
     bool markRead(long long userId, long long id);  // false if it is not this user's
     void markAllRead(long long userId);

@@ -7,6 +7,7 @@
 
 #include "../config/AppConfig.h"
 #include "../db/Database.h"
+#include "../repositories/ListPage.h"
 #include "../http/HttpTypes.h"
 #include "../http/Router.h"
 #include "../http/SessionStore.h"
@@ -99,6 +100,8 @@ void addApi(Router& router, ApiContext& ctx, const std::string& method, const st
             const std::string& permission, ApiHandler handler);
 
 // Request helpers
+void readPage(const HttpRequest& req, ListPage& options);
+void addPage(Json& result, const ListPage& options);
 Json requestBody(const HttpRequest& req);
 long long idParam(const HttpRequest& req, const char* name = "id");
 std::string sessionToken(const HttpRequest& req);

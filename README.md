@@ -39,6 +39,29 @@ a fully migrated schema separately. The app account has no DDL privileges.
 Apply future schema changes with a migration account and record the versions
 in schema_migrations before launching. The SQLite demo is for isolated tests.
 
+### Migration 036 and administrative lists
+
+Migration 036 adds indexes for notification history, notification reference
+checks, member type and name, and supplier status and name. It changes no
+customer records. Before upgrading a MariaDB installation, verify a 035
+backup, stop writers and allow time and disk space for index creation.
+Apply [036_admin_list_indexes.sql](database/migrations/mysql/036_admin_list_indexes.sql)
+with the migration account on a matching 035 schema. Verify all four indexes
+and record version `036` in `schema_migrations` after success. MariaDB may
+commit each statement independently. If interrupted, inspect existing index
+definitions and complete only missing statements before recording the version.
+Keep DDL privileges off the application account. Do not rerun the baseline
+schema. The SQLite demo migrator applies its matching script on startup.
+
+The member, walk-in, supplier and notification endpoints accept positive
+`page` and `page_size` values. The default page size is 15 and the maximum
+is 100. Paged responses include the filtered total and clamp the requested
+page to the last available page. Without either parameter, customer and
+supplier lists stay complete and notifications retain the latest 200.
+For notifications use `filter=unread` with paging to reach older unread
+items, or `filter=preview` without paging for the latest eight. The unread
+count covers all notices for the signed-in account.
+
 ## Access and recovery
 
 Passwords use PBKDF2-SHA256 with 600,000 iterations. Legacy hashes upgrade on
@@ -91,7 +114,8 @@ MariaDB procedure below is also used when recovering a staged SQL set.
 
 Use Python 3.11+ and matching MariaDB 13.0 client tools. This workflow targets
 local `inventory_db` on 127.0.0.1:3306, the 38 InnoDB tables through migration
-035 and 49 foreign key columns. Review these expectations before adding
+036 and 49 foreign key columns. Intact 035 sets remain supported on a
+matching 035 schema. Review these expectations before adding
 migrations. Stop EPFR and all other writers for the entire operation.
 
 1. Run `python tools/local_backup.py`. Keep the timestamped SQL, SHA-256 and

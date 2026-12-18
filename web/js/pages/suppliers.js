@@ -2,7 +2,7 @@ import { get, post, put, del } from '../api.js';
 import { app } from '../state.js';
 import { html, raw, mount, $, num, money, dateOnly, dateTime, debounce, stockBadge } from '../util.js';
 import { icon } from '../icons.js';
-import { formModal, confirmDelete, toast, paginate, backButton, zoomable } from '../ui.js';
+import { serverList, formModal, confirmDelete, toast, paginate, backButton, zoomable } from '../ui.js';
 import { movementTable } from './inventory.js';
 import { wirePhoto } from './members.js';
 
@@ -26,10 +26,7 @@ export async function render(container, query) {
     </div>
     <div class="card flush"><div class="card-body table-wrap" id="sup-table"></div></div>`);
 
-  async function load() {
-    list = (await get('/api/suppliers', filters)).suppliers;
-    $('#sup-count', container).textContent = `${list.length} suppliers`;
-    mount($('#sup-table', container), list.length ? html`
+  const drawTable = (list) => list.length ? html`
       <table class="list">
         <thead><tr><th>ID</th><th>Supplier</th><th>Contact person</th><th>Contact number</th><th>Email</th><th class="num">Products</th><th>Registered</th><th>Status</th><th></th></tr></thead>
         <tbody>${list.map((s) => html`
@@ -46,8 +43,11 @@ export async function render(container, query) {
                 <button class="btn btn-sm btn-icon btn-danger" data-act="delete" title="Delete">${raw(icon('trash'))}</button>` : ''}
             </td>
           </tr>`)}</tbody>
-      </table>` : html`<div class="empty">No suppliers found.</div>`);
-  }
+      </table>` : html`<div class="empty">No suppliers found.</div>`;
+  const load = serverList($('#sup-table', container), '/api/suppliers', 'suppliers', filters, drawTable, (rows, total) => {
+    list = rows;
+    $('#sup-count', container).textContent = `${total} suppliers`;
+  });
 
   $('#sup-table', container).addEventListener('click', async (e) => {
     const row = e.target.closest('tr[data-id]');

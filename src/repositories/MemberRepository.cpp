@@ -1,7 +1,6 @@
 #include "MemberRepository.h"
 
 #include <cstdio>
-#include <algorithm>
 
 #include "RecycleBin.h"
 
@@ -80,17 +79,11 @@ std::vector<Member> MemberRepository::list(const std::string& search, const std:
             p.push_back(Member::kRegularAfter);
         }
         if (options->size) {
-            options->total = db_.scalarInt("SELECT COUNT(*) AS v FROM members m " + sql, p);
-            const auto last = 1 + std::max(0LL, options->total - 1) / options->size;
-            options->page = std::min(options->page, last);
+            options->setTotal(db_.scalarInt("SELECT COUNT(*) AS v FROM members m " + sql, p));
         }
     }
     sql = select + sql + "ORDER BY m.full_name, m.id";
-    if (options && options->size) {
-        // Only validated integers are formatted (MariaDB LIMIT requires numeric syntax).
-        sql += " LIMIT " + std::to_string(options->size) + " OFFSET " +
-               std::to_string((options->page - 1) * options->size);
-    }
+    if (options) sql += options->limit();
     std::vector<Member> out;
     for (const auto& r : db_.query(sql, p)) out.push_back(memberFrom(r));
     return out;

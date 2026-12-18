@@ -2,7 +2,7 @@
 import { get, post } from '../api.js';
 import { html, raw, mount, $, $$, dateTime } from '../util.js';
 import { icon } from '../icons.js';
-import { toast, backButton } from '../ui.js';
+import { toast, backButton, pagerMarkup } from '../ui.js';
 import { noteBody } from '../notice.js';
 
 export const KINDS = { report: 'Report submitted', review: 'Report result', stock: 'Stock', void: 'Voided sale', overdue: 'Overdue rental', security: 'Security' };
@@ -16,6 +16,7 @@ export async function openNotification(item) {
 export async function render(container) {
   let onlyUnread = false;
   let items = [];
+  let page = 1, version = 0;
 
   mount(container, html`
     <div class="page-head">${backButton()}<h1>${raw(icon('bell'))} Notifications</h1><span class="sub" id="n-count"></span>
@@ -23,20 +24,28 @@ export async function render(container) {
     <div class="tabs"><button type="button" data-f="all" class="active">All</button><button type="button" data-f="unread">Unread</button></div>
     <div class="card flush"><div class="card-body" id="n-list"></div></div>`);
 
-  async function load() {
-    const data = await get('/api/notifications');
+  async function load(target = page) {
+    const request = ++version;
+    const data = await get('/api/notifications', {
+      filter: onlyUnread ? 'unread' : 'all', page: target, page_size: 15,
+    });
+    if (request !== version) return;
+    page = data.page;
     items = data.items;
     $('#n-count', container).textContent = `${data.unread} unread`;
-    const shown = items.filter((n) => !onlyUnread || !n.read);
-    mount($('#n-list', container), shown.length ? html`${shown.map((n) => html`
+    const pages = Math.ceil(data.total / data.page_size);
+    mount($('#n-list', container), items.length ? html`${items.map((n) => html`
       <div class="note ${n.read ? '' : 'unread'}" data-id="${n.id}">
         <button type="button" class="note-open note-card">${noteBody(n)}</button>
         ${n.read ? '' : html`<button type="button" class="btn btn-sm" data-read>Mark as read</button>`}
-      </div>`)}` : html`<div class="empty">No notifications.</div>`);
+      </div>`)}${pagerMarkup(page, pages, data.page_size, data.total)}`
+      : html`<div class="empty">${onlyUnread ? 'No unread notifications.' : 'No notifications.'}</div>`);
   }
 
   const fail = (e) => toast(e.message, 'bad');
   $('#n-list', container).addEventListener('click', async (e) => {
+    const button = e.target.closest('[data-page]');
+    if (button) return load(Number(button.dataset.page)).catch(fail);
     const row = e.target.closest('.note');
     if (!row) return;
     const item = items.find((n) => String(n.id) === row.dataset.id);
@@ -54,6 +63,7 @@ export async function render(container) {
   $$('.tabs button', container).forEach((b) => b.addEventListener('click', () => {
     onlyUnread = b.dataset.f === 'unread';
     $$('.tabs button', container).forEach((x) => x.classList.toggle('active', x === b));
+    page = 1;
     load().catch(fail);
   }));
   await load();

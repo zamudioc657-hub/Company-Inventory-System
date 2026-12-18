@@ -146,8 +146,9 @@ void CatalogRepository::removeCategory(long long id, long long actorId) {
     tx.commit();
 }
 
-std::vector<Supplier> CatalogRepository::suppliers(const std::string& search, const std::string& status) {
-    std::string sql = std::string(kSupplierSelect) + "WHERE 1 = 1 ";
+std::vector<Supplier> CatalogRepository::suppliers(const std::string& search, const std::string& status,
+                                                   ListPage* page) {
+    std::string sql = "WHERE 1 = 1 ";
     Params p;
     if (!search.empty()) {
         sql += "AND (s.name LIKE ? OR s.contact_person LIKE ? OR s.email LIKE ?) ";
@@ -160,7 +161,10 @@ std::vector<Supplier> CatalogRepository::suppliers(const std::string& search, co
         sql += "AND s.status = ? ";
         p.push_back(status);
     }
-    sql += "ORDER BY s.name";
+    if (page && page->size)
+        page->setTotal(db_.scalarInt("SELECT COUNT(*) AS v FROM suppliers s " + sql, p));
+    sql = kSupplierSelect + sql + "ORDER BY s.name, s.id";
+    if (page) sql += page->limit();
     std::vector<Supplier> out;
     for (const auto& r : db_.query(sql, p)) out.push_back(supplierFrom(r));
     return out;

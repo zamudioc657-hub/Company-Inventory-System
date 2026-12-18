@@ -33,6 +33,24 @@ std::string sessionToken(const HttpRequest& req) {
     return it == req.cookies.end() ? "" : it->second;
 }
 
+void readPage(const HttpRequest& req, ListPage& options) {
+    const auto query = util::parseQuery(req.query);
+    if (query.count("page") || query.count("page_size")) {
+        options.page = validate::unsignedDecimal(req.queryValue("page", "1"), "page");
+        options.size = validate::unsignedDecimal(req.queryValue("page_size", "15"), "page size");
+        if (!options.page || !options.size || options.size > 100)
+            throw badRequest("Page must be positive and page size must be between 1 and 100.");
+    }
+}
+
+void addPage(Json& result, const ListPage& options) {
+    if (options.size) {
+        result["page"] = options.page;
+        result["page_size"] = options.size;
+        result["total"] = options.total;
+    }
+}
+
 Json requestBody(const HttpRequest& req) {
     if (util::trim(req.body).empty()) return Json::object();
     try {

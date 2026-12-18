@@ -73,10 +73,13 @@ void registerCatalogRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "GET", "/api/suppliers", "suppliers.view",
            [](ApiContext& c, const AuthUser&, HttpRequest& req, HttpResponse& res) {
                Json arr = Json::array();
-               for (const auto& s : c.catalogService.suppliers(req.queryValue("search"), req.queryValue("status")))
+               ListPage page;
+               readPage(req, page);
+               for (const auto& s : c.catalogService.suppliers(req.queryValue("search"), req.queryValue("status"), &page))
                    arr.push(toJson(s));
                Json j = Json::object();
                j["suppliers"] = arr;
+               addPage(j, page);
                res.json(j);
            });
 

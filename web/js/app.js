@@ -251,7 +251,7 @@ async function showNotices() {
   try {
     const n = await get('/api/report-notices', { background: 1 });
     const unread = app.can('chat.use') ? (await get('/api/chat/unread', { background: 1 })).unread : 0;
-    const notes = await get('/api/notifications', { background: 1 });
+    const notes = await get('/api/notifications', { background: 1, filter: 'preview' });
     if (session !== shellEvents || session?.signal.aborted) return;
     const count = notes.unread + unread;
     const dot = $('#bell-count', root), bellMenu = $('#bell-menu', root);

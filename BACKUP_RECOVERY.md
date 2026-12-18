@@ -16,7 +16,10 @@ interactive administrator operation.
    database, matching clients and read access described in the
    [database procedure](README.md#verified-database-recovery). `sqlite`
    reads the configured database directly under `data`. Both expect migrations
-   001 through 035. Revisit these checks after a schema change.
+   001 through 036. Intact 035 databases without the new indexes remain
+   supported. A partial 036 migration fails validation. Recover a 035 SQL
+   set on a matching 035 schema first, then upgrade separately after
+   verification. Revisit these checks after a schema change.
 3. Prepare separate, access-restricted directories outside the repository for
    the key, local sets and secondary copies. The example paths below are
    placeholders. Use dedicated folders for each installation and key. Choose

@@ -26,7 +26,13 @@ rental_assets member_equipment sale_lines rentals chat_messages chat_reads notif
 chat_prefs chat_group_removed recycle_bin chat_hidden chat_nicknames chat_images sign_in_log
 chat_groups chat_group_members chat_pins admin_audit customer_type_log user_secrets schema_migrations
 """.split())
-VERSIONS = [f"{i:03}" for i in range(1, 36)]
+VERSIONS = [f"{i:03}" for i in range(1, 37)]
+LIST_INDEXES = {
+    "idx_notifications_history": ("notifications", "user_id,id"),
+    "idx_notifications_ref": ("notifications", "user_id,ref_key"),
+    "idx_members_type_name": ("members", "customer_type,full_name,id"),
+    "idx_suppliers_status_name": ("suppliers", "status,name,id"),
+}
 
 
 class RecoveryError(Exception):
@@ -36,6 +42,13 @@ class RecoveryError(Exception):
 def require(condition, message):
     if not condition:
         raise RecoveryError(message)
+
+
+def check_versions(versions, indexes):
+    # Accept intact pre-upgrade sets, never a partial index migration.
+    require(versions in (VERSIONS, VERSIONS[:-1]), "Unexpected migration history.")
+    require(indexes == (LIST_INDEXES if versions == VERSIONS else {}),
+            "List indexes do not match migration history.")
 
 
 def digest(path):
@@ -119,8 +132,15 @@ def inspect(client, database):
                    "WHERE table_schema=DATABASE() ORDER BY table_name")
     require(sorted(tables) == sorted(t + "\tInnoDB" for t in TABLES),
             "Expected exactly 38 EPFR InnoDB tables including admin_audit.")
-    require(query("SELECT version FROM schema_migrations ORDER BY version") == VERSIONS,
-            "Unexpected migration history.")
+    versions = query("SELECT version FROM schema_migrations ORDER BY version")
+    indexes = {}
+    for row in query("SELECT index_name,table_name,GROUP_CONCAT(column_name ORDER BY seq_in_index) "
+                     "FROM information_schema.statistics WHERE table_schema=DATABASE() "
+                     "GROUP BY index_name,table_name"):
+        name, table, columns = row.split("\t")
+        if name in LIST_INDEXES:
+            indexes[name] = (table, columns)
+    check_versions(versions, indexes)
     require(not query("SHOW TRIGGERS"), "Custom triggers require separate recovery.")
     keys = query("SELECT table_name,column_name,referenced_table_name,referenced_column_name "
                  "FROM information_schema.key_column_usage WHERE table_schema=DATABASE() "
@@ -142,7 +162,7 @@ def inspect(client, database):
     schema = re.sub(r" AUTO_INCREMENT=\d+", "", "\n".join(ddl))
     return {"rows": dict(zip(TABLES, map(int, counts), strict=True)),
             "content": content_hash(client, database),
-            "schema": hashlib.sha256(schema.encode()).hexdigest(), "versions": VERSIONS}
+            "schema": hashlib.sha256(schema.encode()).hexdigest(), "versions": versions}
 
 
 def backup(client, *, destination=None):

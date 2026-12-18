@@ -359,8 +359,63 @@ static void testAdminValidation(Fixture& f, const AuthUser& root, const AuthUser
     CHECK(send("GET", "/api/chat/messages", "", "with=0&after=0").status == 200);
 }
 
+static void testAdminPages(Fixture& f, const AuthUser& staff, const AuthUser& admin) {
+    ApiContext ctx(f.config, *f.db);
+    Router router;
+    registerNotificationRoutes(router, ctx);
+    registerCatalogRoutes(router, ctx);
+    auto send = [&](long long actor, std::string path, std::string query = "", int status = 200) {
+        HttpRequest req;
+        req.method = path.find("/read") == std::string::npos ? "GET" : "POST";
+        req.path = path;
+        req.query = query;
+        req.cookies["epfr_sid"] = ctx.sessions.create(actor);
+        req.headers["x-epfr"] = "1";
+        HttpResponse res;
+        CHECK(router.dispatch(req, res) && res.status == status);
+        return Json::parse(res.body);
+    };
+    CHECK(f.db->scalarInt("SELECT COUNT(*) AS v FROM sqlite_master WHERE type='index' AND name IN "
+                          "('idx_notifications_history','idx_notifications_ref','idx_members_type_name',"
+                          "'idx_suppliers_status_name')") == 4);
+    const std::string notes = "/api/notifications";
+    // Clear only this fictional in-memory fixture. The oldest notice is the sole unread one.
+    f.db->execute("DELETE FROM notifications");
+    f.db->execute("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<211) "
+                  "INSERT INTO notifications(user_id,kind,title,link,created_at,read_at) "
+                  "SELECT ?, 'test', 'Example '||n, '', datetime('now'), "
+                  "CASE WHEN n>1 THEN datetime('now') END FROM seq ORDER BY n", {staff.id});
+    auto oldId = f.db->scalarInt("SELECT MIN(id) AS v FROM notifications");
+    CHECK(send(staff.id, notes).at("items").size() == 200);
+    auto preview = send(staff.id, notes, "filter=preview");
+    CHECK(preview.at("items").size() == 8 && preview.at("unread").integer() == 1);
+    CHECK(preview.at("items").at(size_t{0}).at("title").str() == "Example 211");
+    auto end = send(staff.id, notes, "page_size=15&page=99");
+    CHECK(end.at("total").integer() == 211 && end.at("page").integer() == 15 && end.at("items").size() == 1);
+    auto unread = send(staff.id, notes, "filter=unread&page=1");
+    CHECK(unread.at("total").integer() == 1 && unread.at("items").at(size_t{0}).at("id").integer() == oldId);
+    CHECK(send(admin.id, notes, "page=1").at("total").integer() == 0);
+    auto read = notes + "/" + std::to_string(oldId) + "/read";
+    send(admin.id, read, "", 404);
+    CHECK(send(staff.id, notes, "filter=preview").at("unread").integer() == 1);
+    send(staff.id, read);
+    CHECK(send(staff.id, notes, "filter=unread&page=1").at("items").size() == 0);
+    send(staff.id, notes, "filter=bad", 400);
+    send(staff.id, notes, "filter=preview&page=1", 400);
+    send(staff.id, notes, "page_size=101", 400);
+    for (int i = 1; i <= 4; ++i)
+        f.db->execute("INSERT INTO suppliers(name,status,registered_at) VALUES (?,?,datetime('now'))",
+                      {"SamplePage" + std::to_string(i), i == 1 ? "inactive" : "active"});
+    auto suppliers = send(admin.id, "/api/suppliers", "search=SamplePage&status=active&page_size=2&page=2");
+    CHECK(suppliers.at("total").integer() == 3 && suppliers.at("suppliers").size() == 1);
+    CHECK(suppliers.at("suppliers").at(size_t{0}).at("name").str() == "SamplePage4");
+    CHECK(send(admin.id, "/api/suppliers", "search=SamplePage").at("suppliers").size() == 4);
+    send(admin.id, "/api/suppliers", "page=0", 400);
+}
+
 static void testCustomerPrivacy(const AuthUser& staff, const AuthUser& admin) {
     Fixture f;
+    testAdminPages(f, staff, admin);
     ApiContext ctx(f.config, *f.db);
     Router router;
     registerMemberRoutes(router, ctx);

@@ -50,11 +50,20 @@ void NotificationRepository::markKindRead(long long userId, const std::string& k
                 {util::nowTimestamp(), userId, kind});
 }
 
-std::vector<Notification> NotificationRepository::list(long long userId) {
+long long NotificationRepository::count(long long userId) {
+    return db_.scalarInt("SELECT COUNT(*) AS v FROM notifications WHERE user_id = ?", {userId});
+}
+
+std::vector<Notification> NotificationRepository::list(long long userId, bool onlyUnread,
+                                                       ListPage* page, bool preview) {
     std::vector<Notification> out;
-    for (const auto& r : db_.query("SELECT id, kind, title, link, created_at, read_at FROM notifications "
-                                   "WHERE user_id = ? ORDER BY id DESC LIMIT 200",
-                                   {userId})) {
+    std::string sql = "SELECT id, kind, title, link, created_at, read_at FROM notifications WHERE user_id = ?";
+    if (onlyUnread) sql += " AND read_at IS NULL";
+    sql += " ORDER BY id DESC";
+    if (preview) sql += " LIMIT 8";
+    else if (page && page->size) sql += page->limit();
+    else sql += " LIMIT 200";  // compatibility for existing callers
+    for (const auto& r : db_.query(sql, {userId})) {
         Notification n;
         n.id = r.i64("id");
         n.kind = r.str("kind");
@@ -73,7 +82,7 @@ long long NotificationRepository::unread(long long userId) {
 
 bool NotificationRepository::markRead(long long userId, long long id) {
     if (db_.scalarInt("SELECT COUNT(*) AS v FROM notifications WHERE id = ? AND user_id = ?", {id, userId}) == 0) return false;
-    db_.execute("UPDATE notifications SET read_at = ? WHERE id = ? AND read_at IS NULL", {util::nowTimestamp(), id});
+    db_.execute("UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL", {util::nowTimestamp(), id, userId});
     return true;
 }
 

@@ -6,11 +6,19 @@
 void registerNotificationRoutes(Router& router, ApiContext& ctx) {
     // everyone works only with their own notifications
     addApi(router, ctx, "GET", "/api/notifications", kLoggedIn,
-           [](ApiContext& c, const AuthUser& user, HttpRequest&, HttpResponse& res) {
+           [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
+               ListPage page;
+               readPage(req, page);
+               const auto filter = req.queryValue("filter", "all");
+               const bool preview = filter == "preview", onlyUnread = filter == "unread";
+               if ((!preview && !onlyUnread && filter != "all") || (preview && page.size))
+                   throw badRequest("Invalid notification filter or pagination.");
                NotificationRepository repo(c.db);
                if (user.can("sales.create")) repo.addOverdueRentals(user.id);
                Json arr = Json::array();
-               for (const auto& n : repo.list(user.id)) {
+               const auto unread = repo.unread(user.id);
+               if (page.size) page.setTotal(onlyUnread ? unread : repo.count(user.id));
+               for (const auto& n : repo.list(user.id, onlyUnread, &page, preview)) {
                    Json j = Json::object();
                    j["id"] = n.id;
                    j["kind"] = n.kind;
@@ -21,7 +29,8 @@ void registerNotificationRoutes(Router& router, ApiContext& ctx) {
                    arr.push(j);
                }
                Json j = Json::object();
-               j["unread"] = repo.unread(user.id);
+               j["unread"] = unread;
+               addPage(j, page);
                j["items"] = arr;
                res.json(j);
            });

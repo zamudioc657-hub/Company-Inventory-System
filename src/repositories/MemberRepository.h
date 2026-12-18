@@ -7,10 +7,11 @@
 #include "../db/Database.h"
 #include "../models/Models.h"
 
-struct CustomerList {
+#include "ListPage.h"
+
+struct CustomerList : ListPage {
     CustomerView view = CustomerView::Summary;
     std::string kind = "all";
-    long long page = 1, size = 0, total = 0;  // size zero preserves unpaged API callers
 };
 
 struct MembershipEvent {

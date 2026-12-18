@@ -6,6 +6,7 @@
 
 #include "../db/Database.h"
 #include "../models/Models.h"
+#include "ListPage.h"
 
 // Categories and suppliers: the two small lookup tables products point at.
 class CatalogRepository {
@@ -30,7 +31,8 @@ public:
     long long subcategoryProductTotal(long long id);  // every product, archived ones included
 
     // suppliers
-    std::vector<Supplier> suppliers(const std::string& search, const std::string& status);
+    std::vector<Supplier> suppliers(const std::string& search, const std::string& status,
+                                    ListPage* page = nullptr);
     std::optional<Supplier> supplierById(long long id);
     bool supplierNameTaken(const std::string& name, long long exceptId);
     long long insertSupplier(const Supplier& s, const std::string& registeredAt);

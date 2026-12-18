@@ -518,7 +518,7 @@ document.addEventListener('click', (e) => {
 // ---------------------------------------------------------------- pages for long lists
 // Draws "rows" a page at a time inside "box": drawTable(pageRows) plus numbered buttons and arrows.
 // The numbered buttons under a list.
-const pagerMarkup = (page, pages, perPage, total, alwaysShow = false) => {
+export const pagerMarkup = (page, pages, perPage, total, alwaysShow = false) => {
   if (pages <= 1 && !alwaysShow) return '';
   // at most five numbers, kept around the current page
   const first = Math.max(1, Math.min(page - 2, pages - 4));
