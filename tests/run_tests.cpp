@@ -413,9 +413,61 @@ static void testAdminPages(Fixture& f, const AuthUser& staff, const AuthUser& ad
     send(admin.id, "/api/suppliers", "page=0", 400);
 }
 
+static void testChatWindows(Fixture& f, const AuthUser& staff, const AuthUser& admin) {
+    ApiContext ctx(f.config, *f.db);
+    Router router;
+    registerChatRoutes(router, ctx);
+    auto token = ctx.sessions.create(admin.id);
+    auto peer = "with=" + std::to_string(staff.id);
+    auto request = [&](std::string query, int status = 200, long long seen = 0) {
+        HttpRequest req;
+        req.method = seen ? "POST" : "GET";
+        req.path = seen ? "/api/chat/messages/" + std::to_string(seen) + "/seen" : "/api/chat/messages";
+        req.query = query;
+        req.headers["x-epfr"] = "1";
+        req.cookies["epfr_sid"] = token;
+        HttpResponse res;
+        CHECK(router.dispatch(req, res) && res.status == status);
+        return Json::parse(res.body);
+    };
+    const auto start = ctx.chatData.insert(staff.id, admin.id, "hidden", {}, util::nowTimestamp());
+    ctx.chatData.hide(start, admin.id);
+    f.db->execute("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<2005) "
+                  "INSERT INTO chat_messages(sender_id,recipient_id,body,created_at) "
+                  "SELECT ?, ?, 'Example '||n, datetime('now') FROM seq ORDER BY n", {staff.id, admin.id});
+    const auto window = peer + "&window=1";
+    auto first = request(window);
+    CHECK(first.at("messages").size() == 200 && first.at("has_newer").boolean());
+    CHECK(!first.at("has_older").boolean());
+    CHECK(first.at("messages").at(size_t{0}).at("id").integer() == start + 1);
+    CHECK(ctx.chatData.unread(admin.id, staff.id) == 2005);
+    request(peer, 404, start);
+    request("with=0", 404, start + 1);
+    request(window + "&from=2&before=3", 400);
+    request(window + "&before=0", 400);
+    request(window + "&from=bad", 400);
+    request(window + "&after=1", 400);
+    request(peer, 200, start + 200);
+    auto second = request(window);
+    CHECK(second.at("messages").at(size_t{0}).at("id").integer() == start + 201);
+    CHECK(second.at("has_older").boolean() && second.at("has_newer").boolean());
+    auto earlier = request(window + "&before=" + std::to_string(start + 201));
+    CHECK(earlier.at("messages").dump() == first.at("messages").dump());
+    auto jump = request(window + "&from=" + std::to_string(start + 3));
+    CHECK(jump.at("messages").at(size_t{0}).at("body").str() == "Example 3");
+    auto tail = request(window + "&from=" + std::to_string(start + 2001));
+    CHECK(tail.at("messages").size() == 5 && !tail.at("has_newer").boolean());
+    request(peer, 200, start + 1);
+    CHECK(ctx.chatData.unread(admin.id, staff.id) == 1805);
+    auto legacy = ctx.chatData.messages(admin.id, staff.id, start);
+    CHECK(legacy.size() == 2000 && legacy.front().id == start + 1 && legacy.back().id == start + 2000);
+    CHECK(ctx.chatData.messages(admin.id, staff.id, start + 2000).size() == 5);
+}
+
 static void testCustomerPrivacy(const AuthUser& staff, const AuthUser& admin) {
     Fixture f;
     testAdminPages(f, staff, admin);
+    testChatWindows(f, staff, admin);
     ApiContext ctx(f.config, *f.db);
     Router router;
     registerMemberRoutes(router, ctx);

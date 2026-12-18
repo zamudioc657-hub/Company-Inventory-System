@@ -19,21 +19,21 @@ export function qs(params) {
   return s ? `?${s}` : '';
 }
 
-export async function api(method, url, body) {
-  let res;
+export async function api(method, url, body, signal) {
+  let res, text;
   try {
     res = await fetch(url, {
-      method,
+      method, signal,
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-EPFR': '1' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    text = await res.text();
   } catch (e) {
     throw new ApiError(0, 'Cannot reach the application. Make sure the program window is still open.');
   }
 
   let data = null;
-  const text = await res.text();
   if (text) {
     try { data = JSON.parse(text); } catch (e) { /* not json */ }
   }
@@ -44,6 +44,8 @@ export async function api(method, url, body) {
   return data;
 }
 
+// A stalled poll must not block the next reconnect. Never retry writes automatically.
+export const poll = (url, params) => api('GET', url + qs(params), undefined, AbortSignal.timeout(15000));
 export const get = (url, params) => api('GET', url + qs(params));
 export const post = (url, body) => api('POST', url, body || {});
 export const put = (url, body) => api('PUT', url, body || {});

@@ -1,4 +1,4 @@
-import { get, post, setUnauthorizedHandler } from './api.js';
+import { get, poll, post, setUnauthorizedHandler } from './api.js';
 import { app, detectLogo } from './state.js';
 import { html, raw, mount, $, $$, esc } from './util.js';
 import { icon } from './icons.js';
@@ -144,9 +144,16 @@ function startShell() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && app.me && !document.querySelector('.overlay')) { e.preventDefault(); search(); }
   }, { signal });
   bellMenu.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-all]')) { e.stopPropagation(); await post('/api/notifications/read-all'); showNotices(); return; }
-    const note = e.target.closest('[data-note]');
-    if (note) await notifications.openNotification(bellItems.find((i) => String(i.id) === note.dataset.note));
+    try {
+      if (e.target.closest('[data-all]')) {
+        e.stopPropagation();
+        await post('/api/notifications/read-all');
+        showNotices();
+        return;
+      }
+      const note = e.target.closest('[data-note]');
+      if (note) await notifications.openNotification(bellItems.find((i) => String(i.id) === note.dataset.note));
+    } catch (err) { toast(err.message, 'bad'); }
   });
   $('#bell-btn', root).addEventListener('click', (e) => { e.stopPropagation(); menu.classList.add('hidden'); bellMenu.classList.toggle('hidden'); showNotices(); });
   const closeMenus = () => {
@@ -240,19 +247,40 @@ function setNavBadge(route, count) {
 }
 
 let bellItems = [];
+let noticeJob;
+window.addEventListener('online', () => showNotices());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showNotices(); });
 
 // keeps the bell current while the user stays on one page
 setInterval(() => { if (app.me) showNotices(); }, 20000);  // also keeps "online" current while the app is open
 
 // the bell and the number on "Report Submissions": report results, reports to review, overdue rentals
 async function showNotices() {
-  if (!app.me) return;
+  if (!app.me || !shellEvents || shellEvents.signal.aborted) return;
   const session = shellEvents;
+  if (noticeJob?.session === session && noticeJob.pending) {
+    noticeJob.again = true;
+    return;
+  }
+  if (noticeJob?.session !== session) noticeJob = { session, unread: 0 };
+  const job = noticeJob;
+  job.pending = true;
   try {
-    const n = await get('/api/report-notices', { background: 1 });
-    const unread = app.can('chat.use') ? (await get('/api/chat/unread', { background: 1 })).unread : 0;
-    const notes = await get('/api/notifications', { background: 1, filter: 'preview' });
-    if (session !== shellEvents || session?.signal.aborted) return;
+    const [reports, chat, preview] = await Promise.allSettled([
+      poll('/api/report-notices', { background: 1 }),
+      app.can('chat.use') ? poll('/api/chat/unread', { background: 1 }) : { unread: 0 },
+      poll('/api/notifications', { background: 1, filter: 'preview' }),
+    ]);
+    if (session !== shellEvents || session.signal.aborted) return;
+    if (reports.status === 'fulfilled' && reports.value)
+      setNavBadge('submissions', reports.value.results + reports.value.to_review);
+    if (chat.status === 'fulfilled' && chat.value) {
+      job.unread = chat.value.unread;
+      setNavBadge('chat', job.unread);
+    }
+    if (preview.status !== 'fulfilled' || !preview.value) return;
+    const notes = preview.value, unread = job.unread;
+    $('#n-list', root)?.dispatchEvent(new CustomEvent('epfr:preview', { detail: notes }));
     const count = notes.unread + unread;
     const dot = $('#bell-count', root), bellMenu = $('#bell-menu', root);
     if (!dot || !bellMenu) return;
@@ -265,9 +293,13 @@ async function showNotices() {
       ${bellItems.length ? bellItems.map((i) => html`<button type="button" class="note-item note-card ${i.read ? '' : 'unread'}" data-note="${i.id}">${noteBody(i)}</button>`)
         : html`<div class="muted" style="padding:8px 14px">No notifications yet.</div>`}
       <a href="#/notifications"><strong>See all notifications</strong></a>`);
-    setNavBadge('chat', unread);
-    setNavBadge('submissions', n.results + n.to_review);
-  } catch { /* notices are only a hint */ }
+  } finally {
+    job.pending = false;
+    if (job.again && session === shellEvents) {
+      job.again = false;
+      showNotices();
+    }
+  }
 }
 // Leaving an unfinished sale asks first. The page stays as it is until the user answers.
 let shownHash = location.hash;

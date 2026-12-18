@@ -84,7 +84,24 @@ void registerChatRoutes(Router& router, ApiContext& ctx) {
     addApi(router, ctx, "GET", "/api/chat/messages", "chat.use",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
                long long peer = peerOf(req);
-               Json j = messageList(c, user, c.chat.read(user, peer, validate::unsignedDecimal(req.queryValue("after", "0"), "message cursor")));
+               const auto query = util::parseQuery(req.query);
+               Json j;
+               if (query.count("window") || query.count("before") || query.count("from")) {
+                   if (req.queryValue("window") != "1" || query.count("after") ||
+                       (query.count("before") && query.count("from")))
+                       throw badRequest("Invalid chat window.");
+                   const auto before = validate::unsignedDecimal(req.queryValue("before", "0"), "earlier cursor");
+                   const auto from = validate::unsignedDecimal(req.queryValue("from", "0"), "message cursor");
+                   if ((query.count("before") && !before) || (query.count("from") && !from))
+                       throw badRequest("Message IDs must be positive.");
+                   auto page = c.chat.window(user, peer, before, from);
+                   j = messageList(c, user, page.messages);
+                   j["has_older"] = page.older;
+                   j["has_newer"] = page.newer;
+               } else {
+                   const auto after = validate::unsignedDecimal(req.queryValue("after", "0"), "message cursor");
+                   j = messageList(c, user, c.chat.read(user, peer, after));
+               }
                Json reads = Json::array();
                for (const auto& r : c.chat.readers(user, peer)) {
                    Json x = Json::object();
@@ -97,6 +114,11 @@ void registerChatRoutes(Router& router, ApiContext& ctx) {
                }
                j["reads"] = reads;
                res.json(j);
+           });
+    addApi(router, ctx, "POST", "/api/chat/messages/:id/seen", "chat.use",
+           [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {
+               c.chat.seen(user, peerOf(req), idParam(req));
+               res.json(ok());
            });
     addApi(router, ctx, "POST", "/api/chat/messages", "chat.use",
            [](ApiContext& c, const AuthUser& user, HttpRequest& req, HttpResponse& res) {

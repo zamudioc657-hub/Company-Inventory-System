@@ -22,6 +22,11 @@ struct ChatMessage {
     bool forwarded = false, removed = false;  // removed = "remove for everyone"
 };
 
+struct ChatWindow {
+    std::vector<ChatMessage> messages;
+    bool older = false, newer = false;
+};
+
 // how far another participant has read a conversation
 struct ChatReader {
     std::string name, readAt;
@@ -64,6 +69,7 @@ public:
     void setGroupName(long long groupId, const std::string& name);
     void setGroupPhoto(long long groupId, const std::string& path);
 
+    ChatWindow window(long long me, long long peer, long long before, long long from);
     std::vector<ChatMessage> messages(long long me, long long peer, long long afterId);  // oldest first
     std::vector<ChatMessage> search(long long me, long long peer, const std::string& text);  // newest first
     std::vector<ChatMessage> pinned(long long me, long long peer);
@@ -93,7 +99,6 @@ public:
 
 private:
     std::vector<ChatMessage> select(const std::string& where, const Params& params, const std::string& order);
-    std::vector<std::string> imagesOf(long long messageId);
     Database& db_;
     std::map<long long, std::chrono::steady_clock::time_point> lastTouch_;
 };

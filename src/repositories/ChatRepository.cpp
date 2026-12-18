@@ -1,6 +1,7 @@
 #include "ChatRepository.h"
 
 #include <ctime>
+#include <algorithm>
 
 #include "../core/Util.h"
 
@@ -160,13 +161,6 @@ void ChatRepository::setGroupPhoto(long long groupId, const std::string& path) {
     db_.execute("UPDATE chat_groups SET photo = ? WHERE id = ?", {path, groupId});
 }
 
-std::vector<std::string> ChatRepository::imagesOf(long long messageId) {
-    std::vector<std::string> out;
-    for (const auto& r : db_.query("SELECT file_name FROM chat_images WHERE message_id = ? ORDER BY position", {messageId}))
-        out.push_back(r.str("file_name"));
-    return out;
-}
-
 std::vector<ChatMessage> ChatRepository::select(const std::string& where, const Params& params, const std::string& order) {
     std::vector<ChatMessage> out;
     for (const auto& r : db_.query(
@@ -197,13 +191,27 @@ std::vector<ChatMessage> ChatRepository::select(const std::string& where, const 
         m.removed = !r.str("removed_at").empty();
         out.push_back(m);
     }
-    for (auto& m : out) {
-        if (m.removed) {
-            m.body.clear();  // kept in the database, never sent out again
-            m.pinned = false;
-        } else {
-            m.images = imagesOf(m.id);
+    // Fetch attachments only for visible rows. Bound the number of SQL parameters
+    // even for older clients requesting a large catch-up batch.
+    for (size_t start = 0; start < out.size(); start += 200) {
+        std::map<long long, ChatMessage*> visible;
+        Params ids;
+        std::string slots;
+        for (size_t i = start; i < std::min(out.size(), start + 200); ++i) {
+            auto& m = out[i];
+            if (m.removed) {
+                m.body.clear();
+                m.pinned = false;
+                continue;
+            }
+            visible[m.id] = &m;
+            ids.push_back(m.id);
+            slots += slots.empty() ? "?" : ",?";
         }
+        if (ids.empty()) continue;
+        for (const auto& row : db_.query("SELECT message_id,file_name FROM chat_images WHERE message_id IN (" +
+                                         slots + ") ORDER BY message_id,position", ids))
+            visible.at(row.i64("message_id"))->images.push_back(row.str("file_name"));
     }
     return out;
 }
@@ -212,10 +220,50 @@ std::vector<ChatMessage> ChatRepository::messages(long long me, long long peer, 
     Params p;
     std::string where = conversation(me, peer, p);
     p.push_back(afterId);
-    // newest 200, then turned around so they read top to bottom
-    // going back to an older message (search or pin) may need more than the usual page
-    auto out = select(where + "AND m.id > ? ", p, afterId > 0 ? "ORDER BY m.id DESC LIMIT 2000" : "ORDER BY m.id DESC LIMIT 200");
-    return std::vector<ChatMessage>(out.rbegin(), out.rend());
+    if (afterId > 0) return select(where + "AND m.id > ? ", p, "ORDER BY m.id ASC LIMIT 2000");
+    auto out = select(where + "AND m.id > ? ", p, "ORDER BY m.id DESC LIMIT 200");
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+ChatWindow ChatRepository::window(long long me, long long peer, long long before, long long from) {
+    Params base;
+    const auto where = conversation(me, peer, base);
+    ChatWindow result;
+    auto& rows = result.messages;
+    if (!before && !from) {
+        // If a backlog spans multiple pages, start with the first unread message.
+        // Otherwise retain the usual recent context.
+        auto p = base;
+        p.insert(p.end(), {me, me, peer});
+        const auto first = db_.scalarInt("SELECT COALESCE(MIN(m.id),0) AS v FROM chat_messages m WHERE " +
+            where + "AND m.sender_id <> ? AND m.id > COALESCE((SELECT last_read_id FROM chat_reads "
+                    "WHERE user_id = ? AND peer_id = ?),0)", p);
+        if (first) {
+            p = base;
+            p.push_back(first);
+            if (db_.queryOne("SELECT m.id FROM chat_messages m WHERE " + where +
+                             "AND m.id >= ? ORDER BY m.id LIMIT 1 OFFSET 200", p))
+                from = first;
+        }
+    }
+    auto p = base;
+    if (from) {
+        p.push_back(from);
+        rows = select(where + "AND m.id >= ? ", p, "ORDER BY m.id LIMIT 200");
+    } else {
+        if (before) p.push_back(before);
+        rows = select(where + (before ? "AND m.id < ? " : ""), p, "ORDER BY m.id DESC LIMIT 200");
+        std::reverse(rows.begin(), rows.end());
+    }
+    if (!rows.empty()) {
+        p = base;
+        p.push_back(rows.front().id);
+        result.older = !!db_.queryOne("SELECT m.id FROM chat_messages m WHERE " + where + "AND m.id < ? LIMIT 1", p);
+        p.back() = rows.back().id;
+        result.newer = !!db_.queryOne("SELECT m.id FROM chat_messages m WHERE " + where + "AND m.id > ? LIMIT 1", p);
+    }
+    return result;
 }
 
 std::vector<ChatMessage> ChatRepository::search(long long me, long long peer, const std::string& text) {
@@ -312,9 +360,6 @@ void ChatRepository::markRead(long long me, long long peer, long long lastId) {
 long long ChatRepository::unread(long long me, long long peer) {
     long long read = db_.scalarInt(
         "SELECT COALESCE(MAX(last_read_id), 0) AS v FROM chat_reads WHERE user_id = ? AND peer_id = ?", {me, peer});
-    if (peer > 0)
-        return db_.scalarInt("SELECT COUNT(*) AS v FROM chat_messages WHERE sender_id = ? AND recipient_id = ? AND id > ?",
-                             {peer, me, read});
     Params p;
     std::string where = conversation(me, peer, p);
     p.push_back(me);

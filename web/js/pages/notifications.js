@@ -1,5 +1,5 @@
 // Notification center: everything the signed-in user was told about.
-import { get, post } from '../api.js';
+import { poll, post } from '../api.js';
 import { html, raw, mount, $, $$, dateTime } from '../util.js';
 import { icon } from '../icons.js';
 import { toast, backButton, pagerMarkup } from '../ui.js';
@@ -16,7 +16,8 @@ export async function openNotification(item) {
 export async function render(container) {
   let onlyUnread = false;
   let items = [];
-  let page = 1, version = 0;
+  let page = 1, version = 0, loading = false, preview = '';
+  const session = location.hash;
 
   mount(container, html`
     <div class="page-head">${backButton()}<h1>${raw(icon('bell'))} Notifications</h1><span class="sub" id="n-count"></span>
@@ -24,12 +25,20 @@ export async function render(container) {
     <div class="tabs"><button type="button" data-f="all" class="active">All</button><button type="button" data-f="unread">Unread</button></div>
     <div class="card flush"><div class="card-body" id="n-list"></div></div>`);
 
-  async function load(target = page) {
+  const list = $('#n-list', container);
+  async function load(target = page, background = false) {
     const request = ++version;
-    const data = await get('/api/notifications', {
-      filter: onlyUnread ? 'unread' : 'all', page: target, page_size: 15,
-    });
-    if (request !== version) return;
+    loading = true;
+    let data;
+    try {
+      data = await poll('/api/notifications', {
+        filter: onlyUnread ? 'unread' : 'all', page: target, page_size: 15,
+        background: background ? 1 : undefined,
+      });
+    } finally {
+      if (request === version) loading = false;
+    }
+    if (request !== version || !list.isConnected || session !== location.hash) return;
     page = data.page;
     items = data.items;
     $('#n-count', container).textContent = `${data.unread} unread`;
@@ -42,6 +51,16 @@ export async function render(container) {
       : html`<div class="empty">${onlyUnread ? 'No unread notifications.' : 'No notifications.'}</div>`);
   }
 
+  // The existing bell poll also refreshes an open center after another tab
+  // reads a notice. Don't let a background response supersede navigation.
+  list.addEventListener('epfr:preview', async ({ detail }) => {
+    const key = JSON.stringify([detail.unread, detail.items.map((n) => [n.id, n.read])]);
+    if (loading || document.hidden || key === preview) return;
+    try {
+      await load(page, true);
+      preview = key;
+    } catch { /* retry on the next successful bell poll */ }
+  });
   const fail = (e) => toast(e.message, 'bad');
   $('#n-list', container).addEventListener('click', async (e) => {
     const button = e.target.closest('[data-page]');
@@ -66,5 +85,5 @@ export async function render(container) {
     page = 1;
     load().catch(fail);
   }));
-  await load();
+  await load().catch(fail);
 }

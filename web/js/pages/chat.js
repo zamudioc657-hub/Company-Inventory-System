@@ -1,7 +1,7 @@
 // Internal chat. The open conversation is fetched every few seconds, so new messages, edits and
 // "seen" marks appear without reloading.
 // A conversation id ("peer"): 0 = Everyone, > 0 = private chat with that user, < 0 = group chat.
-import { get, post, put } from '../api.js';
+import { api, get, poll, post, put } from '../api.js';
 import { app } from '../state.js';
 import { html, raw, mount, $, dateTime, presence } from '../util.js';
 import { icon } from '../icons.js';
@@ -43,10 +43,11 @@ export async function render(container) {
   let shown = '';      // what is on screen, to redraw only when something changed
   let sideShown = '';
   let openMenu = null;  // conversation whose options menu is open
-  let busy = false;
+  let busy = false, version = 0;
   let msgMenu = null;   // message whose action menu is open
   let replyTo = null;   // message being answered
-  let since = 0;        // set when jumping back to an older message
+  let cursor = {}, acknowledged = '';
+  const drafts = new Map();  // in memory only, for this chat page
   let highlight = null; // message outlined in green after a jump
   let pins = [];
   let mentionable = [];     // people who can be @mentioned in the open conversation
@@ -63,6 +64,8 @@ export async function render(container) {
       <div class="card chat-main">
         <div class="card-head" id="c-title"></div>
         <button type="button" class="chat-pinbar hidden" id="c-pinbar"></button>
+        <div id="c-history" class="actions hidden"></div>
+        <div class="muted hidden" role="status" id="c-sync">Connection interrupted. Retrying...</div>
         <div class="chat-log" id="c-log"></div>
         <div class="chat-replying hidden" id="c-reply"><span></span><button type="button" class="btn btn-sm btn-icon" title="Cancel reply">&times;</button></div>
         <div class="mention-pop hidden" id="c-mention" role="listbox" aria-label="Mention someone"></div>
@@ -134,15 +137,21 @@ export async function render(container) {
       : html`${groupPicture(c)} <button type="button" class="linklike" data-group-rename title="Change group name">${c.name}</button> <span class="muted">${c.role}</span>`);
   }
 
-  async function drawSide(extra = {}) {
+  async function drawSide(extra, request) {
     const asked = peer;
     side.classList.toggle('hidden', asked === null);
     $('.chat', container).classList.toggle('with-side', asked !== null);
     if (asked === null) { sideShown = ''; return; }
-    const data = await get('/api/chat/participants', { with: asked, ...extra });
+    const data = await poll('/api/chat/participants', { with: asked, ...extra });
     const c = current();
-    if (!c || peer !== asked || !alive()) return;
+    if (!c || request !== version || peer !== asked || !alive()) return;
     const members = data.participants;
+    const names = members.map((m) => ({ id: m.id, name: m.nickname || m.real_name, photo: m.photo }));
+    if (JSON.stringify(names) !== JSON.stringify(mentionable)) {
+      mentionable = names;
+      shown = '';
+      drawMessages(lastReads);
+    }
     const state = JSON.stringify([members.map((m) => [m.id, m.nickname, m.real_name, m.photo, presence(m.online, m.last_seen)]), c, data.can_remove, pins.map((p) => [p.id, p.body])]);
     if (state === sideShown) return;
     sideShown = state;
@@ -164,20 +173,6 @@ export async function render(container) {
   }
 
   // ---------------------------------------------------------------- @mentions
-  // The people of the open conversation. In a group, @everyone and @all reach all of them.
-  async function loadMentions() {
-    const asked = peer;
-    mentionable = [];
-    if (asked === null) return;
-    try {
-      const data = await get('/api/chat/participants', { with: asked });
-      if (peer !== asked) return;
-      mentionable = data.participants.map((m) => ({ id: m.id, name: m.nickname || m.real_name, photo: m.photo }));
-    } catch (e) { return; }
-    shown = '';
-    drawMessages(lastReads);
-  }
-
   // Wraps "@Name", "@everyone" and "@all" in a highlight; every other character stays escaped plain text.
   function withMentions(text) {
     const names = mentionable.map((n) => n.name);
@@ -293,55 +288,119 @@ export async function render(container) {
     });
   }
 
-  // background = true for timer polls, so an unattended screen still signs out
+  const historyBar = $('#c-history', container);
+  const sync = $('#c-sync', container);
+  function historyControls(data) {
+    const browsing = !cursor.catchUp && (cursor.before || cursor.from);
+    historyBar.classList.toggle('hidden', !data.has_older && !data.has_newer && !browsing);
+    mount(historyBar, html`
+      ${data.has_older ? html`<button class="btn btn-sm" data-direction="older">Older messages</button>` : ''}
+      ${data.has_newer ? html`<button class="btn btn-sm" data-direction="newer">Newer messages</button>` : ''}
+      ${browsing ? html`<button class="btn btn-sm" data-direction="resume">Resume chat</button>` : ''}`);
+  }
+  historyBar.addEventListener('click', async (e) => {
+    const direction = e.target.closest('[data-direction]')?.dataset.direction;
+    if (!direction) return;
+    cursor = direction === 'older' ? { before: messages[0].id }
+      : direction === 'newer' && !cursor.catchUp ? { from: messages.at(-1).id + 1 } : {};
+    await refresh(false);
+    log.scrollTop = direction === 'newer' ? 0 : log.scrollHeight;
+  });
+
+  // User actions supersede a poll. A delayed response cannot repaint a newer view.
   async function refresh(background) {
-    if (busy) return;
+    if (!alive() || (background && (busy || document.hidden))) return;
+    const request = ++version;
     busy = true;
     const asked = peer;
+    const currentRequest = () => request === version && asked === peer && alive();
     const extra = background ? { background: 1 } : {};
     try {
-      const data = asked === null ? null : await get('/api/chat/messages', { with: asked, ...(since ? { after: since - 1 } : {}), ...extra });
-      const pinned = asked === null ? [] : (await get('/api/chat/pins', { with: asked, ...extra })).messages;
-      people = (await get('/api/chat/conversations', extra)).conversations;
-      if (asked === peer && alive()) {
-        // the list is not redrawn while its menu is open, or the file chooser would lose its input
-        if (!background || openMenu === null) drawPeople();
-        pins = pinned;
-        drawPinbar();
-        if (data) {
-          messages = data.messages;
-          drawMessages(data.reads);
+      const { catchUp, ...range } = cursor;
+      const [data, contacts, pinned] = await Promise.all([
+        asked === null ? null : poll('/api/chat/messages', { with: asked, window: 1, ...range, ...extra }),
+        poll('/api/chat/conversations', extra),
+        asked === null ? null : poll('/api/chat/pins', { with: asked, ...extra }),
+      ]);
+      if (!currentRequest()) return;
+      people = contacts.conversations;
+      if (!background || openMenu === null) drawPeople();
+      pins = pinned?.messages || [];
+      drawPinbar();
+      if (data) {
+        messages = data.messages;
+        drawMessages(data.reads);
+        historyControls(data);
+        const last = messages.at(-1);
+        const stamp = last && JSON.stringify([last.id, messages.map((m) => m.edited_at)]);
+        if (last && !cursor.before && !cursor.from && !document.hidden && stamp !== acknowledged) {
+          await api('POST', `/api/chat/messages/${last.id}/seen?with=${asked}&background=1`, {}, AbortSignal.timeout(15000));
+          if (!currentRequest()) return;
+          acknowledged = stamp;
+          // Keep this page still while the user catches up with a large backlog.
+          if (data.has_newer) {
+            cursor = { from: messages[0].id, catchUp: true };
+            historyControls(data);
+          }
+          window.dispatchEvent(new Event('epfr:notices'));
         }
-        await drawSide(extra);
       }
+      await drawSide(extra, request);
+      if (currentRequest()) sync.classList.add('hidden');
     } catch (e) {
+      if (!currentRequest()) return;
+      if (asked !== null && (e.status === 403 || e.status === 404)) {
+        await open(null, true);
+        return;
+      }
+      sync.classList.remove('hidden');
       if (!background) fail(e);
-    } finally { busy = false; }
+    } finally {
+      if (request === version) busy = false;
+    }
   }
 
   async function changed() {
-    busy = false;
     shown = '';
     sideShown = '';
     await refresh(false);
   }
 
-  async function open(id) {
+  async function open(id, revoked = false) {
+    if (id !== peer) {
+      const input = form.elements.body;
+      const files = chosen();
+      if (peer !== null && !revoked && (input.value || files.length || replyTo))
+        drafts.set(peer, { text: input.value, files, reply: replyTo });
+      else drafts.delete(peer);
+      const draft = drafts.get(id);
+      drafts.delete(id);
+      input.value = draft?.text || '';
+      clearFile();
+      if (draft?.files.length) {
+        const transfer = new DataTransfer();
+        draft.files.forEach((file) => transfer.items.add(file));
+        form.elements.picture.files = transfer.files;
+        drawFile();
+      }
+      setReply(draft?.reply || null);
+    }
     peer = id;
     messages = [];
     pins = [];
-    since = 0;
+    cursor = {};
+    acknowledged = '';
+    historyBar.classList.add('hidden');
+    side.textContent = '';
     msgMenu = null;
     highlight = null;
-    setReply(null);
     drawPinbar();
     shown = '';
     sideShown = '';
     log.textContent = id === null ? 'Choose a conversation.' : '';
     closeMentions();
-    loadMentions();
+    mentionable = [];
     drawPeople();
-    busy = false;
     await refresh(false);
     log.scrollTop = log.scrollHeight;
   }
@@ -359,7 +418,7 @@ export async function render(container) {
   // scrolls to a message and outlines it in green for a moment
   async function jump(id) {
     closeModals();
-    if (!messages.some((m) => m.id === id)) { since = id; busy = false; await refresh(false); }
+    if (!messages.some((m) => m.id === id)) { cursor = { from: id }; await refresh(false); }
     if (!messages.some((m) => m.id === id)) { toast('That message is no longer available.', 'bad'); return; }
     highlight = id;
     drawMessages(lastReads);
@@ -439,6 +498,7 @@ export async function render(container) {
           close();
           try {
             await post('/api/chat/leave', { with: id });
+            ++version;
             busy = false;
             people = (await get('/api/chat/conversations')).conversations;
             if (id === peer) await open(people.length ? people[0].id : null);
@@ -502,6 +562,7 @@ export async function render(container) {
       onSubmit: async (v) => {
         const members = users.filter((x) => v[`u${x.id}`]).map((x) => x.id);
         const saved = await post('/api/chat/groups', { name: v.name, members });
+        ++version;
         busy = false;
         people = (await get('/api/chat/conversations')).conversations;
         await open(saved.id);
@@ -624,8 +685,6 @@ export async function render(container) {
         await act(id, button.dataset.act);
         return;
       }
-      const c = people.find((p) => p.id === id);
-      if (c && c.marked_unread) await post('/api/chat/state', { with: id, action: 'read' });
       await open(id);
     } catch (err) { fail(err); }
   });
@@ -735,24 +794,43 @@ export async function render(container) {
     const files = chosen();
     if (peer === null || (!text && !files.length)) return;
     const button = $('button[type=submit]', form);
+    if (button.disabled) return;
+    const recipient = peer;
+    const reply = replyTo;
+    const original = input.value;
     button.disabled = true;
     try {
-      await post('/api/chat/messages', { to: peer, body: text, images: await Promise.all(files.map(readBase64)), reply_to: replyTo ? replyTo.id : 0 });
-      setReply(null);
-      since = 0;
-      input.value = '';
-      clearFile();
-      busy = false;
+      const images = await Promise.all(files.map(readBase64));
+      if (recipient !== peer || !alive()) return;
+      await post('/api/chat/messages', { to: recipient, body: text, images, reply_to: reply?.id || 0 });
+      if (!alive()) return;
+      if (recipient !== peer) {
+        const draft = drafts.get(recipient);
+        if (draft) {
+          if (draft.text === original) draft.text = '';
+          if (draft.reply === reply) draft.reply = null;
+          if (draft.files.every((file, i) => file === files[i])) draft.files = [];
+        }
+        return;
+      }
+      if (replyTo === reply) setReply(null);
+      cursor = {};
+      if (input.value === original) input.value = '';
+      if (chosen().every((file, i) => file === files[i])) clearFile();
       await refresh(false);
       log.scrollTop = log.scrollHeight;
     } catch (err) { fail(err); }
-    button.disabled = false;
+    finally { button.disabled = false; }
   });
 
   await refresh(false);  // the list first, then the conversation with the newest message
   await open(people.length ? people[0].id : null);
+  const listeners = new AbortController();
+  const resume = () => refresh(true);
+  window.addEventListener('online', resume, { signal: listeners.signal });
+  document.addEventListener('visibilitychange', resume, { signal: listeners.signal });
   const timer = setInterval(() => {
-    if (!alive()) { clearInterval(timer); return; }
-    if (!document.hidden) refresh(true).then(() => window.dispatchEvent(new Event('epfr:notices')));
+    if (!alive()) { listeners.abort(); clearInterval(timer); return; }
+    resume();
   }, POLL_MS);
 }

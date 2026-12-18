@@ -20,6 +20,8 @@ public:
     // names are replaced by that conversation's nicknames; pinned first, then the newest
     std::vector<ChatPeer> conversations(const AuthUser& me);
     std::vector<ChatMessage> read(const AuthUser& me, long long peer, long long afterId);  // also marks them read
+    ChatWindow window(const AuthUser& me, long long peer, long long before, long long from);
+    void seen(const AuthUser& me, long long peer, long long id);
     long long send(const AuthUser& me, const Json& body);  // { to, body, images: [base64] }
     bool canEdit(const AuthUser& me, const ChatMessage& m) const;
     void edit(const AuthUser& me, long long id, const Json& body);

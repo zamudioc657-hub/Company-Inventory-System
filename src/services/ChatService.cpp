@@ -90,6 +90,22 @@ std::vector<ChatMessage> ChatService::read(const AuthUser& me, long long peer, l
     return list;
 }
 
+ChatWindow ChatService::window(const AuthUser& me, long long peer, long long before, long long from) {
+    checkPeer(me, peer);
+    auto result = repo_.window(me.id, peer, before, from);
+    applyNicknames(me, peer, result.messages);
+    return result;
+}
+
+void ChatService::seen(const AuthUser& me, long long peer, long long id) {
+    checkPeer(me, peer);
+    auto message = repo_.findById(id);
+    if (!message || conversationOf(me, *message) != peer || repo_.isHidden(id, me.id))
+        throw notFound("Message not found.");
+    repo_.markRead(me.id, peer, id);
+    repo_.setMarkedUnread(me.id, peer, false);
+}
+
 long long ChatService::send(const AuthUser& me, const Json& body) {
     if (body.at("to").isNull()) throw badRequest("Choose a conversation.");
     long long peer = readPeer(body, "to");
