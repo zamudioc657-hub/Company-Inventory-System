@@ -80,6 +80,13 @@ filenames with matching signatures up to 2 MiB are served. Keep documents
 in their dedicated authenticated workflows. File size and signature
 checks do not verify complete file contents.
 
+### Automated offline backup and disaster recovery
+
+Use [the backup runbook](BACKUP_RECOVERY.md) to create, verify, schedule or
+stage encrypted recovery sets. These include the configured local database,
+uploads, reports and chat attachments. Scheduling is opt-in. The standalone
+MariaDB procedure below is also used when recovering a staged SQL set.
+
 ### Verified database recovery
 
 Use Python 3.11+ and matching MariaDB 13.0 client tools. This workflow targets

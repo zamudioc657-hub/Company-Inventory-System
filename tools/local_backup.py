@@ -145,12 +145,13 @@ def inspect(client, database):
             "schema": hashlib.sha256(schema.encode()).hexdigest(), "versions": VERSIONS}
 
 
-def backup(client):
-    BACKUPS.mkdir(parents=True, exist_ok=True)
+def backup(client, *, destination=None):
+    folder = BACKUPS if destination is None else destination
+    folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    path = BACKUPS / f"epfr-{stamp}.sql"
+    path = folder / f"epfr-{stamp}.sql"
     info = inspect(client, DB)
-    with tempfile.TemporaryDirectory(dir=BACKUPS) as tmp:
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
         temp = Path(tmp) / path.name
         client.dump(DB, temp)
         with temp.open("rb") as stream:
@@ -161,7 +162,8 @@ def backup(client):
         temp.with_suffix(".sha256").write_text(info["sha256"], encoding="ascii")
         for ext in (".json", ".sha256", ".sql"):
             temp.with_suffix(ext).rename(path.with_suffix(ext))
-    print("Backup saved", path, flush=True)
+    if destination is None:
+        print("Backup saved", path, flush=True)
     return path, info
 
 
